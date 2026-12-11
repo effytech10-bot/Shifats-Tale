@@ -23,6 +23,12 @@ export default function SecurePdfCanvas({ previewUrl, onError }: SecurePdfCanvas
         <Viewer
           fileUrl={previewUrl}
           withCredentials={true}
+          // pdfjs-dist 3.x can run JavaScript hidden in a crafted PDF
+          // (CVE-2024-4367). Turning off eval closes that path until the
+          // viewer is moved to a maintained pdfjs 4.x+ library.
+          transformGetDocumentParams={(options) =>
+            ({ ...options, isEvalSupported: false }) as typeof options
+          }
           plugins={[defaultLayoutPluginInstance]}
           renderLoader={(percentages) => (
             <div className="absolute inset-0 flex flex-col items-center justify-center bg-gray-100/90 z-20 space-y-3">

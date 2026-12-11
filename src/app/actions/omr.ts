@@ -1,0 +1,280 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { requireTeacher } from "@/lib/auth-guards";
+import { createAuditLog } from "@/lib/audit";
+import { omrConfigSchema, uuidLike, type OmrConfigInput } from "@/lib/omr/validation";
+import {
+  formatPairingCode,
+  generatePairingCode,
+  generateSheetCode,
+  sha256Hex,
+  PAIRING_CODE_TTL_MINUTES,
+} from "@/lib/omr/tokens";
+import {
+  loadBatchStudents,
+  loadExamWithConfig,
+  regradeExamScans,
+  writeResult,
+} from "@/lib/omr/service";
+import { gradeOmrAnswers, type OmrAnswer } from "@/lib/omr/grading";
+
+type ActionResult<T = unknown> = { success: true; data?: T; message?: string } | { success: false; message: string };
+
+function fail(message: string): ActionResult<never> {
+  return { success: false, message };
+}
+
+function errorMessage(err: unknown) {
+  return err instanceof Error ? err.message : "Something went wrong.";
+}
+
+function revalidateExam(examId: string) {
+  revalidatePath(`/teacher/exams/${examId}`);
+  revalidatePath(`/teacher/exams/${examId}/omr`);
+  revalidatePath("/teacher/omr");
+}
+
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Creates or updates the OMR settings (sets, answer keys, roll digits) of an exam. */
+export async function saveOmrConfigAction(examId: string, input: OmrConfigInput): Promise<ActionResult<{ regraded: number }>> {
+  try {
+    const { profile } = await requireTeacher();
+    if (!uuidLike.safeParse(examId).success) return fail("Exam not found.");
+    const parsed = omrConfigSchema.safeParse(input);
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Check the OMR settings.");
+    const v = parsed.data;
+
+    const admin = createAdminClient();
+    const { data: exam } = await admin
+      .from("exams")
+      .select("id, batch_id, status, total_marks")
+      .eq("id", examId)
+      .maybeSingle();
+    if (!exam) return fail("Exam not found.");
+    if (["ARCHIVED", "CANCELLED"].includes(exam.status)) return fail("This exam is archived.");
+
+    const fullMarks = v.questionCount * v.marksPerQuestion;
+    if (fullMarks > Number(exam.total_marks)) {
+      return fail(
+        `${v.questionCount} questions × ${v.marksPerQuestion} = ${fullMarks} marks, more than the exam's total of ${exam.total_marks}. Change the exam's total marks or the marks per question.`
+      );
+    }
+
+    const { data: old } = await admin.from("omr_exam_configs").select("*").eq("exam_id", examId).maybeSingle();
+
+    if (old) {
+      const { count: scanCount } = await admin
+        .from("omr_scans")
+        .select("id", { count: "exact", head: true })
+        .eq("exam_id", examId)
+        .neq("status", "DISCARDED");
+      const sheetChanged =
+        old.question_count !== v.questionCount || old.set_count !== v.setCount || old.roll_digits !== v.rollDigits;
+      if ((scanCount ?? 0) > 0 && sheetChanged) {
+        return fail(
+          "Scans already came in for this exam, so the question count, sets and roll digits can't change now. Answer keys and marks can still change."
+        );
+      }
+      const marksChanged =
+        !sameJson(old.answer_keys, v.answerKeys) ||
+        Number(old.marks_per_question) !== v.marksPerQuestion ||
+        Number(old.negative_marks) !== v.negativeMarks;
+      if (marksChanged && exam.status === "RESULT_PUBLISHED" && (scanCount ?? 0) > 0) {
+        return fail("Results are published. Withdraw them first, then change the answer keys or marks.");
+      }
+    }
+
+    const row = {
+      exam_id: examId,
+      question_count: v.questionCount,
+      option_count: 4,
+      set_count: v.setCount,
+      roll_digits: v.rollDigits,
+      marks_per_question: v.marksPerQuestion,
+      negative_marks: v.negativeMarks,
+      answer_keys: v.answerKeys,
+      scanning_open: v.scanningOpen,
+    };
+
+    if (old) {
+      const { error } = await admin.from("omr_exam_configs").update(row).eq("exam_id", examId);
+      if (error) return fail(`Could not save: ${error.message}`);
+    } else {
+      let saved = false;
+      for (let attempt = 0; attempt < 5 && !saved; attempt++) {
+        const { error } = await admin.from("omr_exam_configs").insert({ ...row, sheet_code: generateSheetCode() });
+        if (!error) saved = true;
+        else if (error.code !== "23505") return fail(`Could not save: ${error.message}`);
+      }
+      if (!saved) return fail("Could not save. Try again.");
+    }
+
+    let regraded = 0;
+    if (old) {
+      const exam2 = await loadExamWithConfig(admin, examId);
+      if (exam2) regraded = await regradeExamScans(admin, exam2);
+    }
+
+    await createAuditLog({
+      actorProfileId: profile.id,
+      action: old ? "OMR_CONFIG_UPDATED" : "OMR_CONFIG_CREATED",
+      entityType: "omr_exam_configs",
+      entityId: examId,
+      oldValue: old ?? null,
+      newValue: row,
+    });
+    revalidateExam(examId);
+    return { success: true, data: { regraded } };
+  } catch (err) {
+    return fail(errorMessage(err));
+  }
+}
+
+/** Makes a one-time code for pairing a phone; valid for 10 minutes. */
+export async function createPairingCodeAction(): Promise<ActionResult<{ code: string; expiresAt: string }>> {
+  try {
+    const { profile } = await requireTeacher();
+    const admin = createAdminClient();
+    // Old codes are useless; keep the table small.
+    await admin.from("omr_pairing_codes").delete().lt("expires_at", new Date(Date.now() - 86400000).toISOString());
+
+    const code = generatePairingCode();
+    const expiresAt = new Date(Date.now() + PAIRING_CODE_TTL_MINUTES * 60 * 1000).toISOString();
+    const { error } = await admin.from("omr_pairing_codes").insert({
+      code_hash: sha256Hex(code),
+      created_by: profile.id,
+      expires_at: expiresAt,
+    });
+    if (error) return fail(`Could not make a code: ${error.message}`);
+    return { success: true, data: { code: formatPairingCode(code), expiresAt } };
+  } catch (err) {
+    return fail(errorMessage(err));
+  }
+}
+
+/** Stops a phone from downloading exams or sending scans. */
+export async function revokeDeviceAction(deviceId: string): Promise<ActionResult> {
+  try {
+    const { profile } = await requireTeacher();
+    if (!uuidLike.safeParse(deviceId).success) return fail("Phone not found.");
+    const admin = createAdminClient();
+    const { data, error } = await admin
+      .from("omr_devices")
+      .update({ revoked_at: new Date().toISOString() })
+      .eq("id", deviceId)
+      .is("revoked_at", null)
+      .select("id, name")
+      .maybeSingle();
+    if (error || !data) return fail("Phone not found or already removed.");
+    await createAuditLog({
+      actorProfileId: profile.id,
+      action: "OMR_DEVICE_REVOKED",
+      entityType: "omr_devices",
+      entityId: deviceId,
+      newValue: { name: data.name },
+    });
+    revalidatePath("/teacher/omr");
+    return { success: true };
+  } catch (err) {
+    return fail(errorMessage(err));
+  }
+}
+
+async function loadScan(admin: ReturnType<typeof createAdminClient>, scanId: string) {
+  const { data } = await admin.from("omr_scans").select("*").eq("id", scanId).maybeSingle();
+  return data;
+}
+
+/**
+ * Gives an unmatched (or held) scan to a student of the exam's batch and
+ * writes the mark into their result.
+ */
+export async function assignScanAction(scanId: string, studentId: string): Promise<ActionResult> {
+  try {
+    const { profile } = await requireTeacher();
+    if (!uuidLike.safeParse(scanId).success || !uuidLike.safeParse(studentId).success) return fail("Scan not found.");
+    const admin = createAdminClient();
+    const scan = await loadScan(admin, scanId);
+    if (!scan) return fail("Scan not found.");
+    const exam = await loadExamWithConfig(admin, scan.exam_id);
+    if (!exam) return fail("Exam not found.");
+    if (exam.status === "RESULT_PUBLISHED") return fail("Results are published. Withdraw them first.");
+
+    const student = (await loadBatchStudents(admin, exam.batch_id)).find((s) => s.studentId === studentId);
+    if (!student) return fail("That student has no active enrollment in this exam's batch.");
+
+    const key = exam.config.answer_keys[scan.set_index ?? 0];
+    if (!key || !key.some((k) => k !== null)) return fail("Add the answer key for this set first.");
+    const grade = gradeOmrAnswers(scan.answers as OmrAnswer[], key, exam.config.marks_per_question, exam.config.negative_marks);
+
+    await admin
+      .from("omr_scans")
+      .update({
+        student_id: student.studentId,
+        enrollment_id: student.enrollmentId,
+        score: grade.score,
+        correct_count: grade.correct,
+        wrong_count: grade.wrong,
+        blank_count: grade.blank,
+        invalid_count: grade.invalid,
+      })
+      .eq("id", scanId);
+    const ok = await writeResult(admin, exam, scanId, student, grade.score);
+    if (!ok) return fail("Could not write the result. Try again.");
+
+    await createAuditLog({
+      actorProfileId: profile.id,
+      action: "OMR_SCAN_ASSIGNED",
+      entityType: "omr_scans",
+      entityId: scanId,
+      oldValue: { status: scan.status, student_id: scan.student_id, roll: scan.roll },
+      newValue: { student_id: student.studentId, score: grade.score },
+    });
+    revalidateExam(exam.id);
+    return { success: true };
+  } catch (err) {
+    return fail(errorMessage(err));
+  }
+}
+
+/** Writes a held scan (e.g. an older scan, or one held for a missing key) into the result. */
+export async function applyScanAction(scanId: string): Promise<ActionResult> {
+  try {
+    await requireTeacher();
+    if (!uuidLike.safeParse(scanId).success) return fail("Scan not found.");
+    const scan = await loadScan(createAdminClient(), scanId);
+    if (!scan || !scan.student_id) return fail("Pick a student for this scan first.");
+    return await assignScanAction(scanId, scan.student_id);
+  } catch (err) {
+    return fail(errorMessage(err));
+  }
+}
+
+/** Dismisses a scan (a test, a duplicate, a spoiled sheet). Results are not touched. */
+export async function discardScanAction(scanId: string): Promise<ActionResult> {
+  try {
+    const { profile } = await requireTeacher();
+    if (!uuidLike.safeParse(scanId).success) return fail("Scan not found.");
+    const admin = createAdminClient();
+    const scan = await loadScan(admin, scanId);
+    if (!scan) return fail("Scan not found.");
+    if (scan.status === "APPLIED") {
+      return fail("This scan is in the student's result. Change the mark on the results page if it is wrong.");
+    }
+    await admin.from("omr_scans").update({ status: "DISCARDED", status_reason: null }).eq("id", scanId);
+    await createAuditLog({
+      actorProfileId: profile.id,
+      action: "OMR_SCAN_DISCARDED",
+      entityType: "omr_scans",
+      entityId: scanId,
+      oldValue: { status: scan.status, roll: scan.roll },
+    });
+    revalidateExam(scan.exam_id);
+    return { success: true };
+  } catch (err) {
+    return fail(errorMessage(err));
+  }
+}

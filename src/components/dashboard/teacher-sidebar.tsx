@@ -29,7 +29,8 @@ import {
   BarChart3,
   ClipboardList,
   CalendarRange,
-  WalletCards
+  WalletCards,
+  ScanLine
 } from "lucide-react";
 
 interface SidebarProps {
@@ -57,6 +58,7 @@ export const teacherNavItems: NavItem[] = [
   { label: "Finance Management", href: "/teacher/finance", icon: WalletCards },
   { label: "Study Materials", href: "/teacher/materials", icon: FileText },
   { label: "Exams & Grading", href: "/teacher/exams", icon: GraduationCap },
+  { label: "OMR Scanner", href: "/teacher/omr", icon: ScanLine },
   { label: "Security & Audit Logs", href: "/teacher/audit-logs", icon: ShieldAlert },
   { label: "Notifications", href: "/teacher/notifications", icon: Bell },
   { label: "My Profile", href: "/teacher/profile", icon: User },

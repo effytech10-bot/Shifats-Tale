@@ -4,7 +4,7 @@ import { resolveAuthenticatedDestination } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
 import { ResultsManager } from "./results/results-manager";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ScanLine } from "lucide-react";
 import { ExamListActions } from "@/components/dashboard/exam-list-actions";
 
 interface PageProps {
@@ -83,7 +83,16 @@ export default async function ExamDetailsPage({ params }: PageProps) {
           <ArrowLeft className="h-4 w-4" />
           Back to Examinations
         </Link>
-        <ExamListActions examId={examId} examName={exam.name} status={exam.status} />
+        <div className="flex items-center gap-2">
+          <Link
+            href={`/teacher/exams/${examId}/omr`}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-1.5 text-xs font-bold text-primary hover:bg-bg-soft"
+          >
+            <ScanLine className="h-4 w-4" />
+            OMR sheet
+          </Link>
+          <ExamListActions examId={examId} examName={exam.name} status={exam.status} />
+        </div>
       </div>
       
       <ResultsManager 

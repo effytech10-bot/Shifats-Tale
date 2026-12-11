@@ -30,12 +30,25 @@ if (!dbUrl) {
   process.exit(1);
 }
 
-// Percent-encode the password if it contains special characters
-if (dbUrl.includes("effy@Tech-S-A-S1") && !dbUrl.includes("effy%40Tech-S-A-S1")) {
-  dbUrl = dbUrl.replace("effy@Tech-S-A-S1", "effy%40Tech-S-A-S1");
+// Percent-encode the password part of the URL so special characters such as
+// "@" or "#" do not break parsing. The password itself must come only from
+// DIRECT_URL / DATABASE_URL in .env.local, never from this file.
+function encodeDbPassword(url) {
+  const match = url.match(/^(postgres(?:ql)?:\/\/[^:/@]+:)(.*)(@[^@]+)$/);
+  if (!match) return url;
+  const [, head, password, tail] = match;
+  let decoded = password;
+  try {
+    decoded = decodeURIComponent(password);
+  } catch {
+    // password was not encoded; use as is
+  }
+  return head + encodeURIComponent(decoded) + tail;
 }
 
-console.log("Using Database URL:", dbUrl.replace(/:[^:]+@/, ":****@"));
+dbUrl = encodeDbPassword(dbUrl);
+
+console.log("Using Database URL:", dbUrl.replace(/:[^:@/]+@/, ":****@"));
 
 // Read the migration file
 const migrationFilePath = path.resolve(process.cwd(), "supabase/migrations/20260706000000_create_testimonials.sql");

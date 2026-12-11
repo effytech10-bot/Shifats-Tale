@@ -8,16 +8,15 @@ import { omrConfigSchema, uuidLike, type OmrConfigInput } from "@/lib/omr/valida
 import {
   formatPairingCode,
   generatePairingCode,
-  generateSheetCode,
   sha256Hex,
   PAIRING_CODE_TTL_MINUTES,
 } from "@/lib/omr/tokens";
 import {
   loadBatchStudents,
   loadExamWithConfig,
-  regradeExamScans,
   writeResult,
 } from "@/lib/omr/service";
+import { saveExamOmrConfig } from "@/lib/omr/config";
 import { gradeOmrAnswers, type OmrAnswer } from "@/lib/omr/grading";
 
 type ActionResult<T = unknown> = { success: true; data?: T; message?: string } | { success: false; message: string };
@@ -36,8 +35,6 @@ function revalidateExam(examId: string) {
   revalidatePath("/teacher/omr");
 }
 
-const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-
 /** Creates or updates the OMR settings (sets, answer keys, roll digits) of an exam. */
 export async function saveOmrConfigAction(examId: string, input: OmrConfigInput): Promise<ActionResult<{ regraded: number }>> {
   try {
@@ -48,75 +45,9 @@ export async function saveOmrConfigAction(examId: string, input: OmrConfigInput)
     const v = parsed.data;
 
     const admin = createAdminClient();
-    const { data: exam } = await admin
-      .from("exams")
-      .select("id, batch_id, status, total_marks")
-      .eq("id", examId)
-      .maybeSingle();
-    if (!exam) return fail("Exam not found.");
-    if (["ARCHIVED", "CANCELLED"].includes(exam.status)) return fail("This exam is archived.");
-
-    const fullMarks = v.questionCount * v.marksPerQuestion;
-    if (fullMarks > Number(exam.total_marks)) {
-      return fail(
-        `${v.questionCount} questions × ${v.marksPerQuestion} = ${fullMarks} marks, more than the exam's total of ${exam.total_marks}. Change the exam's total marks or the marks per question.`
-      );
-    }
-
-    const { data: old } = await admin.from("omr_exam_configs").select("*").eq("exam_id", examId).maybeSingle();
-
-    if (old) {
-      const { count: scanCount } = await admin
-        .from("omr_scans")
-        .select("id", { count: "exact", head: true })
-        .eq("exam_id", examId)
-        .neq("status", "DISCARDED");
-      const sheetChanged =
-        old.question_count !== v.questionCount || old.set_count !== v.setCount || old.roll_digits !== v.rollDigits;
-      if ((scanCount ?? 0) > 0 && sheetChanged) {
-        return fail(
-          "Scans already came in for this exam, so the question count, sets and roll digits can't change now. Answer keys and marks can still change."
-        );
-      }
-      const marksChanged =
-        !sameJson(old.answer_keys, v.answerKeys) ||
-        Number(old.marks_per_question) !== v.marksPerQuestion ||
-        Number(old.negative_marks) !== v.negativeMarks;
-      if (marksChanged && exam.status === "RESULT_PUBLISHED" && (scanCount ?? 0) > 0) {
-        return fail("Results are published. Withdraw them first, then change the answer keys or marks.");
-      }
-    }
-
-    const row = {
-      exam_id: examId,
-      question_count: v.questionCount,
-      option_count: 4,
-      set_count: v.setCount,
-      roll_digits: v.rollDigits,
-      marks_per_question: v.marksPerQuestion,
-      negative_marks: v.negativeMarks,
-      answer_keys: v.answerKeys,
-      scanning_open: v.scanningOpen,
-    };
-
-    if (old) {
-      const { error } = await admin.from("omr_exam_configs").update(row).eq("exam_id", examId);
-      if (error) return fail(`Could not save: ${error.message}`);
-    } else {
-      let saved = false;
-      for (let attempt = 0; attempt < 5 && !saved; attempt++) {
-        const { error } = await admin.from("omr_exam_configs").insert({ ...row, sheet_code: generateSheetCode() });
-        if (!error) saved = true;
-        else if (error.code !== "23505") return fail(`Could not save: ${error.message}`);
-      }
-      if (!saved) return fail("Could not save. Try again.");
-    }
-
-    let regraded = 0;
-    if (old) {
-      const exam2 = await loadExamWithConfig(admin, examId);
-      if (exam2) regraded = await regradeExamScans(admin, exam2);
-    }
+    const saved = await saveExamOmrConfig(admin, examId, v);
+    if (!saved.ok) return fail(saved.message);
+    const { old, row, regraded } = saved;
 
     await createAuditLog({
       actorProfileId: profile.id,

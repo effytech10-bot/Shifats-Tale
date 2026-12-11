@@ -104,7 +104,7 @@ export default async function ExamOmrPage({ params }: PageProps) {
       {config && currentClash > 0 && (
         <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
           With {currentDigits}-digit rolls, {currentClash} roll{currentClash > 1 ? "s are" : " is"} shared by more than one student
-          in this batch, so those sheets can't be matched. Choose more roll digits below before printing.
+          in this batch, so those sheets can&apos;t be matched. Choose more roll digits below before printing.
         </div>
       )}
 

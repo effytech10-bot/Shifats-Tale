@@ -4,18 +4,9 @@ import React from "react";
 import Image from "next/image";
 import { Award, GraduationCap, Users, Send } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
-import dynamic from "next/dynamic";
+import LazyHeroScene from "../three/LazyHeroScene";
 import { siteInfo, teachingMethods } from "@/data/site";
 
-// Dynamically import the 3D scene with SSR disabled for optimal bundle performance
-const HeroScene = dynamic(() => import("../three/HeroScene"), {
-  ssr: false,
-  loading: () => (
-    <div className="absolute inset-0 flex items-center justify-center bg-transparent">
-      <div className="w-8 h-8 border-3 border-accent/20 border-t-accent rounded-full animate-spin" />
-    </div>
-  ),
-});
 
 interface TeacherSectionProps {
   isTeacherFlying?: boolean;
@@ -79,7 +70,7 @@ export default function TeacherSection({ isTeacherFlying = false, teacherData }:
           >
             {/* 3D Scene Layer (only on large displays for best performance) - full size background */}
             <div className="absolute inset-0 z-0 hidden md:block w-full h-full pointer-events-none">
-              <HeroScene />
+              <LazyHeroScene />
             </div>
 
             {/* Centered Teacher Portrait container (no overflow-hidden to allow shadows to bleed) */}

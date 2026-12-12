@@ -1,6 +1,5 @@
-import React from "react";
-import { SiteLoader } from "@/components/common/SiteLoader";
+import { PageProgressBar } from "@/components/common/PageProgressBar";
 
-export default function PublicLoading() {
-  return <SiteLoader message="Loading page..." />;
+export default function Loading() {
+  return <PageProgressBar label="Loading page" />;
 }

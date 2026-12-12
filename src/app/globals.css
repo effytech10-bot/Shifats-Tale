@@ -7,10 +7,11 @@
   --color-primary: #010E62; /* Deep Navy */
   --color-primary-dark: #0B1B4D; /* Oxford Blue */
   --color-accent: #FBB503; /* Gold Accent */
+  --color-accent-ink: #8A5A00; /* Darker gold for small text on light backgrounds (WCAG AA) */
   --color-bg: #FFF8E6; /* Cream Background */
   --color-bg-soft: #FFFCF2; /* Soft Cream */
   --color-text: #1F2937; /* Main Text */
-  --color-muted: #6B7280; /* Muted Text */
+  --color-muted: #5B6472; /* Muted Text (darkened for WCAG AA contrast) */
   --color-border: #E7E0D2; /* Border */
 }
 
@@ -21,6 +22,7 @@
   --color-primary: var(--color-primary);
   --color-primary-dark: var(--color-primary-dark);
   --color-accent: var(--color-accent);
+  --color-accent-ink: var(--color-accent-ink);
   --color-bg: var(--color-bg);
   --color-bg-soft: var(--color-bg-soft);
   --color-text: var(--color-text);

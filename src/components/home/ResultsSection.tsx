@@ -208,9 +208,9 @@ const StudentSuccessCard = ({ result, isActive }: { result: any; isActive: boole
 
         {/* Student Info */}
         <div className="text-center w-full space-y-1.5">
-          <h4 className="font-extrabold text-primary text-xl sm:text-2xl leading-tight truncate group-hover/card:text-primary-dark transition-colors">
+          <h3 className="font-extrabold text-primary text-xl sm:text-2xl leading-tight truncate group-hover/card:text-primary-dark transition-colors">
             {result.name}
-          </h4>
+          </h3>
           <p className="text-xs sm:text-sm text-[#4B5563] flex items-center justify-center space-x-1.5 font-bold">
             <School className="h-4 w-4 text-accent shrink-0" />
             <span className="truncate">{result.college}</span>
@@ -321,15 +321,15 @@ export default function ResultsSection({ studentItems = [], headerData }: { stud
         
         {/* Section Header */}
         <div className="text-center max-w-3xl mx-auto mb-12 space-y-4">
-          <motion.h2
+          <motion.p
             initial={{ opacity: 0, y: 10 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
-            className="text-xs font-bold text-accent tracking-widest uppercase mb-3"
+            className="text-xs font-bold text-accent-ink tracking-widest uppercase mb-3"
           >
             {headerData?.eyebrow || "STUDENT SUCCESS STORIES"}
-          </motion.h2>
-          <motion.p
+          </motion.p>
+          <motion.h2
             initial={{ opacity: 0, y: 10 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
@@ -337,7 +337,7 @@ export default function ResultsSection({ studentItems = [], headerData }: { stud
             className="text-3xl sm:text-4xl font-extrabold text-primary tracking-tight mb-4"
           >
             {headerData?.title || "Celebrating Excellence"}
-          </motion.p>
+          </motion.h2>
           <motion.p
             initial={{ opacity: 0, y: 10 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -452,18 +452,25 @@ export default function ResultsSection({ studentItems = [], headerData }: { stud
                 </button>
                 
                 {/* Dots indicator array */}
-                <div className="flex items-center space-x-2">
+                <div className="flex items-center">
                   {studentResults.map((_, idx) => (
                     <button
                       key={idx}
+                      type="button"
                       onClick={() => setActiveIndex(idx)}
                       aria-label={`Select student result story ${idx + 1}`}
-                      className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
-                        activeIndex === idx 
-                          ? "bg-accent w-6" 
-                          : "bg-[#E7E0D2] w-2 hover:bg-primary/30"
-                      }`}
-                    />
+                      aria-current={activeIndex === idx ? "true" : undefined}
+                      className="group/dot flex h-6 min-w-6 items-center justify-center px-1 cursor-pointer"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`block h-2 rounded-full transition-all duration-300 ${
+                          activeIndex === idx
+                            ? "bg-accent w-6"
+                            : "bg-[#E7E0D2] w-2 group-hover/dot:bg-primary/30"
+                        }`}
+                      />
+                    </button>
                   ))}
                 </div>
 
@@ -497,7 +504,7 @@ export default function ResultsSection({ studentItems = [], headerData }: { stud
         ) : (
           <div className="text-center p-12 bg-white border border-border rounded-2xl max-w-md mx-auto shadow-sm">
             <GraduationCap className="h-10 w-10 text-muted mx-auto mb-4" />
-            <h4 className="font-extrabold text-primary text-base">No achievements found</h4>
+            <h3 className="font-extrabold text-primary text-base">No achievements found</h3>
             <p className="text-xs text-text mt-2">Try choosing another category tab to view achievements.</p>
           </div>
         )}

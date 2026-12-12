@@ -92,9 +92,9 @@ export default function ContactSection() {
             className="lg:col-span-5 flex flex-col justify-between space-y-6 lg:pr-8"
           >
             <div className="space-y-4">
-              <h3 className="text-xl sm:text-2xl font-extrabold text-primary tracking-tight">
+              <h2 className="text-xl sm:text-2xl font-extrabold text-primary tracking-tight">
                 Direct Contact Channels
-              </h3>
+              </h2>
               <p className="text-text text-sm leading-relaxed font-semibold">
                 If you prefer to call, write, or visit the center directly rather than fill out the form, feel free to use the credentials below.
               </p>

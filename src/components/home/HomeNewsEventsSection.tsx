@@ -87,7 +87,7 @@ export default function HomeNewsEventsSection({
             <span>{eyebrowText}</span>
           </div>
           <h2 className="text-3xl md:text-5xl font-extrabold text-[#010E62] dark:text-white tracking-tight mb-4">
-            {firstWord} {restWords && <span className="text-accent">{restWords}</span>}
+            {firstWord} {restWords && <span className="text-accent-ink">{restWords}</span>}
           </h2>
           <p className="text-[#4A5568] dark:text-slate-300 max-w-2xl mx-auto text-base sm:text-lg leading-relaxed font-medium">
             {descriptionText}
@@ -166,7 +166,7 @@ export default function HomeNewsEventsSection({
                   </div>
 
                   <div className="pt-4 border-t border-[#E8DDBF]/60 dark:border-slate-800 flex items-center justify-between">
-                    <span className="text-xs font-extrabold text-accent uppercase tracking-wider">
+                    <span className="text-xs font-extrabold text-accent-ink uppercase tracking-wider">
                       Featured Spotlight
                     </span>
                     <span className="inline-flex items-center gap-2 text-sm font-black text-[#010E62] dark:text-white group-hover:text-accent transition-colors">
@@ -223,7 +223,7 @@ export default function HomeNewsEventsSection({
                       {card.title}
                     </h4>
 
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-accent pt-1">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-accent-ink pt-1">
                       <span>View Update</span>
                       <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
                     </div>

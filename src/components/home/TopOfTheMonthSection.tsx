@@ -96,6 +96,7 @@ export default function TopOfTheMonthSection({ topStudentsData: dynamicData }: {
           >
             <div className="relative inline-block">
               <select
+                aria-label="Select month"
                 value={currentIndex}
                 onChange={(e) => {
                   const idx = Number(e.target.value);
@@ -206,7 +207,7 @@ export default function TopOfTheMonthSection({ topStudentsData: dynamicData }: {
                             <p className="text-base font-extrabold text-[#010E62]">
                               {student.achievement}
                             </p>
-                            <p className="text-sm font-bold text-[#FBB503]">
+                            <p className="text-sm font-bold text-accent-ink">
                               Score: {student.score}
                             </p>
                           </div>

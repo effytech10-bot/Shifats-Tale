@@ -21,7 +21,6 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSiteSettings } from "@/lib/providers/SiteSettingsProvider";
-import { supabase } from "@/lib/supabase/client";
 
 interface NavItemConfig {
   label: string;
@@ -76,6 +75,13 @@ const renderNavIcon = (iconName: string, className = "h-4 w-4") => {
   }
 };
 
+function hasSupabaseAuthCookie() {
+  if (typeof document === "undefined") return false;
+  // @supabase/ssr stores the session in cookies named sb-<project>-auth-token
+  // (split into .0, .1 … when large).
+  return /(?:^|;\s*)sb-[^=]+-auth-token(?:\.\d+)?=/.test(document.cookie);
+}
+
 export default function Navbar() {
   const siteInfo = useSiteSettings();
   const [isOpen, setIsOpen] = useState(false);
@@ -85,37 +91,47 @@ export default function Navbar() {
   const [expandedMobileMenu, setExpandedMobileMenu] = useState<string | null>(null);
   const pathname = usePathname();
 
+  // The Supabase browser client is large (about 57 KB gzipped). Most visitors
+  // of the public site are not signed in, so only load it when a Supabase
+  // auth cookie is present. Signing in happens on /login, which has its own
+  // layout, so the navbar mounts again afterwards and picks up the session.
   useEffect(() => {
-    const fetchSession = async () => {
-      const { data: { session: currentSession } } = await supabase.auth.getSession();
-      setSession(currentSession);
-      if (currentSession?.user) {
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('role')
-          .eq('auth_user_id', currentSession.user.id)
-          .single();
-        if (profile) setRole(profile.role);
-      }
-    };
-    fetchSession();
+    if (!hasSupabaseAuthCookie()) return;
 
-    const { data: authListener } = supabase.auth.onAuthStateChange(async (_event, currentSession) => {
+    let cancelled = false;
+    let unsubscribe: (() => void) | undefined;
+
+    const loadRole = async (supabase: any, userId: string) => {
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('auth_user_id', userId)
+        .single();
+      if (!cancelled && profile) setRole(profile.role);
+    };
+
+    import("@/lib/supabase/client").then(async ({ supabase }) => {
+      if (cancelled) return;
+      const { data: { session: currentSession } } = await supabase.auth.getSession();
+      if (cancelled) return;
       setSession(currentSession);
-      if (currentSession?.user) {
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('role')
-          .eq('auth_user_id', currentSession.user.id)
-          .single();
-        if (profile) setRole(profile.role);
-      } else {
-        setRole(null);
-      }
+      if (currentSession?.user) await loadRole(supabase, currentSession.user.id);
+
+      const { data: authListener } = supabase.auth.onAuthStateChange(async (_event, nextSession) => {
+        if (cancelled) return;
+        setSession(nextSession);
+        if (nextSession?.user) {
+          await loadRole(supabase, nextSession.user.id);
+        } else {
+          setRole(null);
+        }
+      });
+      unsubscribe = () => authListener.subscription.unsubscribe();
     });
 
     return () => {
-      authListener.subscription.unsubscribe();
+      cancelled = true;
+      unsubscribe?.();
     };
   }, []);
 

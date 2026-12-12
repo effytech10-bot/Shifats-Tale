@@ -80,7 +80,7 @@ export default function AboutProjectsAdmin({ initialSectionData }: { initialSect
       setUploadProgress(0);
       
       const { getPreSignedUploadUrl } = await import("@/app/actions/r2-upload");
-      const urlResult = await getPreSignedUploadUrl(file.name, file.type || "application/octet-stream");
+      const urlResult = await getPreSignedUploadUrl(file.name, file.type || "application/octet-stream", file.size);
       
       if (!urlResult.success || !urlResult.uploadUrl || !urlResult.r2Key) {
         throw new Error(urlResult.error || "Failed to initialize upload");
@@ -89,7 +89,7 @@ export default function AboutProjectsAdmin({ initialSectionData }: { initialSect
       await new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.open("PUT", urlResult.uploadUrl, true);
-        xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+        xhr.setRequestHeader("Content-Type", urlResult.contentType || file.type || "application/octet-stream");
 
         xhr.upload.onprogress = (e) => {
           if (e.lengthComputable) {

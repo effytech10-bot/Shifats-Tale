@@ -3,6 +3,7 @@ if (process.env.NODE_ENV !== "test" && !process.env.NODE_TEST_CONTEXT) {
 }
 import { createClient } from "@/lib/supabase/server";
 import { calculateGrade } from "./grading";
+import { getGlobalSettings } from "@/features/website-cms/actions/global-settings";
 
 export interface ResultRow {
   serial: number;
@@ -54,8 +55,14 @@ export interface ResultDocumentData {
  * Shared single-source-of-truth service for Exam Results Document generation.
  * Used by official React-PDF Route Handlers, CSV exports, and Dashboard summaries.
  */
-export async function getExamResultDocumentData(examId: string): Promise<ResultDocumentData | null> {
-  const supabase = await createClient();
+export async function getExamResultDocumentData(
+  examId: string,
+  options: { client?: any } = {}
+): Promise<ResultDocumentData | null> {
+  // Callers that already checked access may pass the service client, so ranks
+  // and class figures are worked out over the whole batch, not just the rows
+  // the signed-in user is allowed to read.
+  const supabase = options.client ?? (await createClient());
 
   // 1. Fetch exam with batch details
   const { data: exam, error: examError } = await supabase
@@ -76,14 +83,19 @@ export async function getExamResultDocumentData(examId: string): Promise<ResultD
     .eq("section_key", "SITE_INFO")
     .single();
 
+  // Falls back to the website settings the teacher edits in the CMS (and the
+  // site defaults), so the PDF never shows a made-up phone number or email.
   const settings = settingsData?.content || {};
+  const site: Record<string, any> = await getGlobalSettings().catch(() => ({}));
+  const pick = (...values: unknown[]) =>
+    values.find((v): v is string => typeof v === "string" && v.trim().length > 0) ?? "";
   const branding = {
-    title: settings.coachingName || settings.coachingCenterName || "SHIFAT'S TALES",
-    subtitle: settings.tagline || settings.heroDescription || "Academic & Admission Care",
-    phone: settings.phone || settings.contactNumber || "+880 1700-000000",
-    email: settings.email || "support@shifatstales.com",
-    address: settings.address || "Chittagong, Bangladesh",
-    teacherName: settings.teacherName || "Md. Zia Uddin Azad Sifat",
+    title: pick(settings.coachingName, settings.coachingCenterName, site.coachingCenterName, "SHIFAT'S TALES"),
+    subtitle: pick(settings.tagline, settings.heroDescription, site.heroDescription, "Academic & Admission Care"),
+    phone: pick(settings.phone, settings.contactNumber, site.phone),
+    email: pick(settings.email, site.email),
+    address: pick(settings.address, site.address),
+    teacherName: pick(settings.teacherName, site.teacherName),
   };
 
   // 3. Fetch active enrollments in the batch
@@ -115,7 +127,7 @@ export async function getExamResultDocumentData(examId: string): Promise<ResultD
     };
   }).filter(Boolean);
 
-  const resultMap = new Map((rawResults || []).map(r => [r.student_id, r]));
+  const resultMap = new Map<string, any>((rawResults || []).map((r: any) => [r.student_id, r]));
 
   const totalMarks = Number(exam.total_marks) || 100;
   const passMarks = exam.pass_marks ? Number(exam.pass_marks) : Math.round(totalMarks * 0.4);
@@ -130,7 +142,7 @@ export async function getExamResultDocumentData(examId: string): Promise<ResultD
     percentageNum: number;
     grade: string;
     status: "PASSED" | "FAILED" | "ABSENT";
-  }> = studentsList.map(st => {
+  }> = studentsList.map((st: any) => {
     const res = resultMap.get(st.studentId);
     if (!res || res.attendance_status === "ABSENT") {
       return {

@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { TrainingItem, SectionHeader } from "@/data/about";
 import * as LucideIcons from "lucide-react";
 import { Calendar, Building, CheckCircle2, FileText } from "lucide-react";
+import SmartImage from "@/components/common/SmartImage";
 
 interface IndustrialTrainingBannerProps {
   training: TrainingItem;
@@ -160,10 +161,13 @@ export const IndustrialTrainingBanner: React.FC<IndustrialTrainingBannerProps> =
           {/* Right Column (Certificate Visual) */}
           <div className="lg:w-[450px] lg:max-w-md shrink-0 flex items-center justify-center">
             {training.certificateUrl ? (
-              <img 
-                src={training.certificateUrl} 
-                alt="Industrial Training Certificate" 
-                className="w-full h-auto rounded-[1.5rem] border border-[#E7E0D2] shadow-sm object-cover" 
+              <SmartImage
+                src={training.certificateUrl}
+                alt="Industrial Training Certificate"
+                width={900}
+                height={640}
+                sizes="(max-width: 1024px) 100vw, 450px"
+                className="w-full h-auto rounded-[1.5rem] border border-[#E7E0D2] shadow-sm object-cover"
               />
             ) : (
               <div className="w-full min-h-[300px] rounded-[1.5rem] border border-[#E7E0D2] bg-white shadow-sm p-10 flex flex-col items-center justify-center">

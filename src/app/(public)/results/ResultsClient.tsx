@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Star, GraduationCap, Building2, Stethoscope, BookOpen, Shield, Trophy, CheckCircle2 } from "lucide-react";
 import { useSiteSettings } from "@/lib/providers/SiteSettingsProvider";
 import InnerPageHero from "@/components/layout/InnerPageHero";
+import SmartImage from "@/components/common/SmartImage";
 
 export default function ResultsClient({ heroData, studentItems = [] }: { heroData?: any, studentItems?: any[] }) {
   const siteInfo = useSiteSettings();
@@ -115,11 +116,15 @@ export default function ResultsClient({ heroData, studentItems = [] }: { heroDat
                 {/* Left: Image Container */}
                 <div className="absolute top-11 left-4 sm:left-5 z-20">
                   <div className="relative w-[110px] h-[145px] sm:w-[125px] sm:h-[155px] rounded-[18px] border-[2px] border-accent bg-white shadow-md p-1">
-                    <img 
-                      src={image} 
-                      alt={name} 
-                      className="w-full h-full object-cover rounded-[14px]" 
-                    />
+                    <div className="relative w-full h-full overflow-hidden rounded-[14px]">
+                      <SmartImage
+                        src={image}
+                        alt={name}
+                        fill
+                        sizes="125px"
+                        className="object-cover"
+                      />
+                    </div>
                     {/* Star Badge Overlap */}
                     <div className="absolute -bottom-3 -right-3 bg-gradient-to-br from-[#FFD756] to-[#FBB503] p-1.5 rounded-full border-[3px] border-[#FFFBF3] shadow-md z-30 w-10 h-10 flex items-center justify-center">
                       <Star className="h-5 w-5 fill-white text-white stroke-[0.5]" />

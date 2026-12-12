@@ -21,6 +21,7 @@ import TestimonialsSection from "@/components/home/TestimonialsSection";
 import GallerySection from "@/components/home/GallerySection";
 import HomeNewsEventsSection from "@/components/home/HomeNewsEventsSection";
 import { useSiteSettings } from "@/lib/providers/SiteSettingsProvider";
+import SmartImage from "@/components/common/SmartImage";
 
 export default function HomeClient({ 
   heroData,
@@ -227,10 +228,12 @@ export default function HomeClient({
                 {/* Gradient fade overlay (uses landing bg to dissolve cropped bottom edge) */}
                 <div className="absolute bottom-0 left-0 w-full h-16 bg-gradient-to-t from-[#FFF8E6] via-[#FFF8E6]/85 to-transparent z-10 pointer-events-none" />
 
-                <img
+                <SmartImage
                   src={teacherImage}
                   alt={teacherName}
-                  className="w-full h-full object-contain object-bottom filter drop-shadow-[0_16px_32px_rgba(1,14,98,0.22)] z-10"
+                  fill
+                  sizes="(max-width: 768px) 280px, 340px"
+                  className="object-contain object-bottom filter drop-shadow-[0_16px_32px_rgba(1,14,98,0.22)] z-10"
                 />
               </div>
 

@@ -88,7 +88,6 @@ export default function TeacherSection({ isTeacherFlying = false, teacherData }:
                 fill
                 sizes="(max-width: 768px) 280px, 340px"
                 className="object-contain object-bottom filter drop-shadow-[0_16px_32px_rgba(1,14,98,0.22)] z-10"
-                priority
               />
             </div>
 

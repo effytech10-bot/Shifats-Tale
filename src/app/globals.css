@@ -469,20 +469,3 @@
 .animate-pulse-glow {
   animation: loader-pulse-glow 3s ease-in-out infinite;
 }
-
-
-
-
-
-/* Top loading bar shown while a public page loads (transform only, so it runs on the GPU) */
-@keyframes page-progress {
-  0% { transform: scaleX(0.05); }
-  50% { transform: scaleX(0.6); }
-  100% { transform: scaleX(0.92); }
-}
-.page-progress-bar {
-  animation: page-progress 2.4s cubic-bezier(0.1, 0.6, 0.3, 1) forwards;
-}
-@media (prefers-reduced-motion: reduce) {
-  .page-progress-bar { animation: none; transform: scaleX(0.6); }
-}

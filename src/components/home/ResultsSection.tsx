@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { GraduationCap, School, ChevronLeft, ChevronRight, Star, ArrowRight } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
+import SmartImage from "@/components/common/SmartImage";
 
 // Category filter type removed
 
@@ -182,12 +183,14 @@ const StudentSuccessCard = ({ result, isActive }: { result: any; isActive: boole
           {/* Outer Border Frame */}
           <div className="relative w-[130px] h-[180px] sm:w-[160px] sm:h-[220px] rounded-2xl p-1 bg-gradient-to-tr from-accent via-[#010E62] to-accent shadow-xl group-hover/card:scale-105 transition-transform duration-300 mx-auto">
             {/* Inner Image Container */}
-              <div className="w-full h-full rounded-[14px] overflow-hidden border-[3px] border-white bg-[#F8F7F2] flex items-center justify-center">
+              <div className="relative w-full h-full rounded-[14px] overflow-hidden border-[3px] border-white bg-[#F8F7F2] flex items-center justify-center">
                 {result.image && result.image !== "/placeholder.jpg" ? (
-                  <img
+                  <SmartImage
                     src={result.image}
                     alt={result.name}
-                    className="w-full h-full object-cover"
+                    fill
+                    sizes="160px"
+                    className="object-cover"
                   />
                 ) : (
                   <div className="text-[#010E62] opacity-30">

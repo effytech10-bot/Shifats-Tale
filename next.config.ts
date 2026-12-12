@@ -22,6 +22,8 @@ const nextConfig: NextConfig = {
     return config;
   },
   images: {
+    // Serve the smallest format the browser supports.
+    formats: ["image/avif", "image/webp"],
     remotePatterns: [
       {
         protocol: "https",

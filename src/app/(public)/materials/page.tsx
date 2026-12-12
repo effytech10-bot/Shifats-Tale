@@ -5,6 +5,7 @@ import { getPageSection, getSectionItems } from "@/features/website-cms/actions/
 export const metadata: Metadata = {
   title: "Study Materials & Resources | Shifat's Tales",
   description: "Access premium study materials, notes, and resources curated by Shifat Sir for academic excellence.",
+  alternates: { canonical: "/materials" },
 };
 
 export default async function MaterialsPage() {

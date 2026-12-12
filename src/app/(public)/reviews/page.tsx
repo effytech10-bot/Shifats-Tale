@@ -6,6 +6,7 @@ import { getPublicTestimonials } from "@/features/website-cms/actions/testimonia
 export const metadata: Metadata = {
   title: "All Reviews | Shifat's Tales",
   description: "Read what our students and parents have to say about their experience with Shifat's Tales.",
+  alternates: { canonical: "/reviews" },
 };
 
 export default async function ReviewsPage() {

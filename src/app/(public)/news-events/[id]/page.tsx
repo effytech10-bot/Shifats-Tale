@@ -30,6 +30,7 @@ export async function generateMetadata({
   return {
     title: `${item.title} | News & Events | Shifat's Tales`,
     description: item.excerpt,
+    alternates: { canonical: `/news-events/${encodeURIComponent(item.id)}` },
     openGraph: {
       title: item.title,
       description: item.excerpt,

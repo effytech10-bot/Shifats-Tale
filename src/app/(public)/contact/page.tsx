@@ -9,6 +9,7 @@ import { getPageSection } from "@/features/website-cms/actions/content-actions";
 export const metadata: Metadata = {
   title: "Contact & FAQ | Shifat's Tales",
   description: "Get in touch with Shifat's Tales Academic & Admission Care. We are here to help with your queries.",
+  alternates: { canonical: "/contact" },
 };
 
 export default async function ContactPage() {

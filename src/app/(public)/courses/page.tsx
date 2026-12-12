@@ -5,6 +5,7 @@ import { getPageSection, getSectionItems } from "@/features/website-cms/actions/
 export const metadata: Metadata = {
   title: "Courses & Batches | Shifat's Tales",
   description: "Explore our curriculum programs designed to guide students towards absolute clarity in board and admission exams.",
+  alternates: { canonical: "/courses" },
 };
 
 export default async function CoursesPage() {

@@ -2,10 +2,13 @@ import { Metadata } from "next";
 import HomeClient from "./HomeClient";
 import { getPageSection, getSectionItems } from "@/features/website-cms/actions/content-actions";
 import { getPublicTestimonials } from "@/features/website-cms/actions/testimonials-actions";
+import { getGlobalSettings } from "@/features/website-cms/actions/global-settings";
+import OrganizationJsonLd from "@/components/seo/OrganizationJsonLd";
 
 export const metadata: Metadata = {
   title: "Shifat's Tales | Admission & Academic Care",
-  description: "Providing quality education to build the future of our students.",
+  description: "Physics and Higher Mathematics coaching for SSC, HSC and university admission tests in Rangunia, Chattogram, taught by Shifat Sir (B.Sc. Engineer, CUET).",
+  alternates: { canonical: "/" },
 };
 
 export default async function HomePage() {
@@ -26,6 +29,7 @@ export default async function HomePage() {
     homeTestimonialsSection,
     homeNewsEventsSection,
     newsEventItems,
+    siteSettings,
   ] = await Promise.all([
     getPageSection("HOME", "HOME_HERO"),
     getPageSection("HOME", "HOME_STATS"),
@@ -43,6 +47,7 @@ export default async function HomePage() {
     getPageSection("HOME", "HOME_TESTIMONIALS"),
     getPageSection("HOME", "HOME_NEWS_EVENTS"),
     getSectionItems("NEWS_EVENTS_ITEMS"),
+    getGlobalSettings(),
   ]);
 
   const selectedCourseIds: string[] = homeCoursesSection?.content?.selectedCourseIds || [];
@@ -87,7 +92,9 @@ export default async function HomePage() {
   const displayTestimonials = featuredTestimonials.length > 0 ? featuredTestimonials : testimonialsData.slice(0, 9);
 
 
-  return <HomeClient 
+  return <>
+    <OrganizationJsonLd settings={siteSettings} />
+    <HomeClient 
     heroData={homeHeroSection}
     statsData={homeStatsSection}
     whyChooseData={homeWhyChooseSection}
@@ -104,5 +111,6 @@ export default async function HomePage() {
     testimonialsHeaderData={homeTestimonialsSection}
     newsEventsData={homeNewsEventsSection}
     newsItems={newsEventItems || []}
-  />;
+  />
+  </>;
 }

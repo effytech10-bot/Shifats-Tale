@@ -5,6 +5,7 @@ import { getPageSection } from "@/features/website-cms/actions/content-actions";
 export const metadata: Metadata = {
   title: "Class Routine | Shifat's Tales",
   description: "Explore Shifat Sir's complete class routines and schedule.",
+  alternates: { canonical: "/class-routine" },
 };
 
 export default async function ClassRoutinePage() {

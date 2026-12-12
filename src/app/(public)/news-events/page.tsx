@@ -5,6 +5,7 @@ import { getPageSection, getSectionItems } from "@/features/website-cms/actions/
 export const metadata: Metadata = {
   title: "News & Events | Shifat's Tales — Physics & Higher Mathematics Care",
   description: "Stay updated with our latest announcements, orientation workshops, scholarship model tests, revision schedules, and academic celebrations.",
+  alternates: { canonical: "/news-events" },
 };
 
 export default async function NewsEventsPage() {

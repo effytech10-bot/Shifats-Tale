@@ -38,11 +38,15 @@ test("Current project security repair", async (t) => {
   });
 
   await t.test("keeps public CMS reads out of the service-role client", () => {
-    const source = read(
+    const actions = read(
       "src/features/website-cms/actions/content-actions.ts"
     );
+    // Public reads live in the cached, cookie-free reader used by the actions.
+    const source = read("src/features/website-cms/lib/public-content.ts");
 
+    assert.doesNotMatch(actions, /createAdminClient/);
     assert.doesNotMatch(source, /createAdminClient/);
+    assert.match(source, /createPublicClient\(\)/);
     assert.match(source, /\.from\("vw_public_site_page_sections"\)/);
     assert.match(source, /\.eq\("page_key", pageKey\)/);
     assert.match(source, /\.eq\("section_key", sectionKey\)/);

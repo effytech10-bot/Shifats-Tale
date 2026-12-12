@@ -4,6 +4,12 @@ import { albumsData } from "@/data/albums";
 import { getPageSection } from "@/features/website-cms/actions/content-actions";
 import AlbumDetailsClient from "./AlbumDetailsClient";
 
+// Detail pages are rendered on first visit, then served from the cache
+// and refreshed in the background like the other public pages.
+export async function generateStaticParams() {
+  return [];
+}
+
 export default async function AlbumDetailsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const albumsSection = await getPageSection("GALLERY", "GALLERY_ALBUMS");

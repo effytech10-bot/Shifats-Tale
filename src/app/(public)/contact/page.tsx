@@ -12,9 +12,15 @@ export const metadata: Metadata = {
 };
 
 export default async function ContactPage() {
-  const heroData = await getPageSection("CONTACT", "CONTACT_HERO");
-  const contactInfo = await getPageSection("CONTACT", "CONTACT_INFO");
-  const contactFaq = await getPageSection("CONTACT", "CONTACT_FAQ");
+  const [
+    heroData,
+    contactInfo,
+    contactFaq,
+  ] = await Promise.all([
+    getPageSection("CONTACT", "CONTACT_HERO"),
+    getPageSection("CONTACT", "CONTACT_INFO"),
+    getPageSection("CONTACT", "CONTACT_FAQ"),
+  ]);
 
   return (
     <div className="min-h-screen bg-[#FFF9F2] pt-24 pb-20 relative overflow-hidden">

@@ -10,6 +10,12 @@ import {
 import Link from "next/link";
 import { ProjectResources } from "@/components/about/ProjectResources";
 
+// Detail pages are rendered on first visit, then served from the cache
+// and refreshed in the background like the other public pages.
+export async function generateStaticParams() {
+  return [];
+}
+
 interface ProjectDetailsProps {
   params: Promise<{
     id: string;

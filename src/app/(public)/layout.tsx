@@ -2,6 +2,10 @@ import React from "react";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 
+// Public pages are prerendered and refreshed in the background at most
+// every hour. CMS edits refresh them right away through revalidateTag.
+export const revalidate = 3600;
+
 export default function PublicLayout({
   children,
 }: {

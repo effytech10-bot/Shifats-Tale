@@ -5,6 +5,12 @@ import { getSectionItems } from "@/features/website-cms/actions/content-actions"
 import { formatAllNewsEventItems, NewsEventItem } from "../news-events-data";
 import NewsEventDetailClient from "./NewsEventDetailClient";
 
+// Detail pages are rendered on first visit, then served from the cache
+// and refreshed in the background like the other public pages.
+export async function generateStaticParams() {
+  return [];
+}
+
 export async function generateMetadata({
   params,
 }: {

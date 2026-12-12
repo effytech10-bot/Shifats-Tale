@@ -2,7 +2,12 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { requireTeacher } from "@/lib/auth-guards";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
+import {
+  getPublicPageSection,
+  getPublicSectionItems,
+  PUBLIC_CONTENT_TAG,
+} from "../lib/public-content";
 import { SitePageSection } from "../types/cms-types";
 
 /**
@@ -10,47 +15,7 @@ import { SitePageSection } from "../types/cms-types";
  * This resolves the secure_url if a media_id is provided in the content JSON.
  */
 export async function getPageSection(pageKey: string, sectionKey: string) {
-  const supabase = await createClient();
-
-  const { data: section, error } = await supabase
-    .from("vw_public_site_page_sections")
-    .select("*")
-    .eq("page_key", pageKey)
-    .eq("section_key", sectionKey)
-    .maybeSingle();
-  
-  if (error || !section) {
-    return null;
-  }
-
-  // Auto-resolve media URL if mediaId exists in content
-  let mediaUrl = null;
-  let content = section.content;
-  if (typeof content === 'string') {
-    try {
-      content = JSON.parse(content);
-    } catch (e) {
-      content = {};
-    }
-  }
-  
-  if (content && content.mediaId) {
-    const { data: media } = await supabase
-      .from("vw_public_media_assets")
-      .select("secure_url")
-      .eq("id", content.mediaId)
-      .maybeSingle();
-    
-    if (media) {
-      mediaUrl = media.secure_url;
-    }
-  }
-
-  return {
-    ...section,
-    content: content || {},
-    mediaUrl,
-  };
+  return getPublicPageSection(pageKey, sectionKey);
 }
 
 /**
@@ -141,6 +106,7 @@ export async function updatePageSection(
   }
 
   // Clear cache so public pages immediately show updates
+  revalidateTag(PUBLIC_CONTENT_TAG, { expire: 0 });
   revalidatePath("/", "layout");
 
   return { success: true };
@@ -151,62 +117,7 @@ export async function updatePageSection(
  * Automatically resolves media URLs if media_id is present.
  */
 export async function getSectionItems(sectionKey: string) {
-  const supabase = await createClient();
-
-  // 1. Get the section ID
-  const { data: section, error: sectionError } = await supabase
-    .from("vw_public_site_page_sections")
-    .select("id")
-    .eq("section_key", sectionKey)
-    .maybeSingle();
-
-  if (sectionError || !section) {
-    return [];
-  }
-
-  // 2. Get only fields intentionally exposed by the public view.
-  const { data: items, error: itemsError } = await supabase
-    .from("vw_public_site_section_items")
-    .select("*")
-    .eq("section_id", section.id)
-    .order("sort_order", { ascending: true });
-
-  if (itemsError) {
-    console.error("Error fetching section items:", itemsError);
-    return [];
-  }
-
-  // 3. Get media for these items
-  const publishedItems = items ?? [];
-  const mediaIds = publishedItems.map((i: any) => i.media_id).filter(Boolean);
-  let mediaMap: Record<string, string> = {};
-  if (mediaIds.length > 0) {
-    const { data: mediaAssets } = await supabase
-      .from("vw_public_media_assets")
-      .select("id, secure_url")
-      .in("id", mediaIds);
-    if (mediaAssets) {
-      mediaAssets.forEach((m: any) => mediaMap[m.id] = m.secure_url);
-    }
-  }
-
-  // Map to include mediaUrl directly for easier frontend consumption
-  return publishedItems.map((item: any) => {
-    let parsedMetadata = item.metadata;
-    if (typeof item.metadata === 'string') {
-      try {
-        parsedMetadata = JSON.parse(item.metadata);
-      } catch (e) {
-        parsedMetadata = {};
-      }
-    }
-
-    return {
-      ...item,
-      metadata: parsedMetadata || {},
-      mediaUrl: item.media_id ? (mediaMap[item.media_id] || null) : null,
-    };
-  });
+  return getPublicSectionItems(sectionKey);
 }
 
 /**
@@ -313,6 +224,7 @@ export async function upsertSectionItem(
   }
 
   // Clear cache so public pages immediately show updates
+  revalidateTag(PUBLIC_CONTENT_TAG, { expire: 0 });
   revalidatePath("/", "layout");
 
   return { success: true, id: savedId };
@@ -336,6 +248,7 @@ export async function deleteSectionItem(itemId: string) {
   }
 
   // Clear cache so public pages immediately show updates
+  revalidateTag(PUBLIC_CONTENT_TAG, { expire: 0 });
   revalidatePath("/", "layout");
 
   return { success: true };

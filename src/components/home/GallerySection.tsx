@@ -37,7 +37,7 @@ export default function GallerySection({ headerData, albums = [] }: { headerData
             <span>{eyebrowText}</span>
           </div>
           <h2 className="text-3xl md:text-5xl font-extrabold text-[#010E62] tracking-tight mb-4">
-            {firstWord} {restWords && <span className="text-[#FBB503]">{restWords}</span>}
+            {firstWord} {restWords && <span className="text-accent-ink">{restWords}</span>}
           </h2>
           <p className="text-[#4A5568] max-w-2xl mx-auto text-lg leading-relaxed">
             {descriptionText}

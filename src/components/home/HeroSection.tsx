@@ -160,12 +160,12 @@ export default function HeroSection({ heroData, isTeacherFlying = false, onImage
 
             {/* Compact Designation Tag under portrait */}
             <div className="mt-6 z-20 text-center w-full max-w-[280px] sm:max-w-[340px] bg-white border border-border p-3.5 rounded-xl shadow-sm hover:border-accent/30 hover:shadow-md transition-all duration-300">
-              <span className="block text-accent font-extrabold text-[10px] sm:text-xs uppercase tracking-widest">
+              <span className="block text-accent-ink font-extrabold text-[10px] sm:text-xs uppercase tracking-widest">
                 {teacherTitle}
               </span>
-              <h4 className="font-extrabold text-base sm:text-lg text-primary mt-1">
+              <p className="font-extrabold text-base sm:text-lg text-primary mt-1">
                 {teacherName}
-              </h4>
+              </p>
               <span className="block text-xs text-muted font-bold mt-0.5">
                 {teacherSubtitle}
               </span>

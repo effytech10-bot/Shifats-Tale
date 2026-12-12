@@ -128,9 +128,9 @@ export default function TestimonialsSection({ initialTestimonials, headerData }:
           {getInitials(item.name)}
         </div>
         <div className="min-w-0">
-          <h4 className="font-extrabold text-primary text-xs sm:text-sm truncate leading-snug">
+          <p className="font-extrabold text-primary text-xs sm:text-sm truncate leading-snug">
             {item.name}
-          </h4>
+          </p>
           <span className="text-[10px] text-muted block font-semibold truncate">
             {item.batch} {item.achievement ? `| ${item.achievement}` : ""}
           </span>
@@ -174,16 +174,16 @@ export default function TestimonialsSection({ initialTestimonials, headerData }:
       <div className="brand-container relative">
         {/* Section Header */}
         <div className="text-center max-w-3xl mx-auto mb-16 space-y-4">
-          <motion.h2
+          <motion.p
             variants={headerVariants}
             initial="hidden"
             whileInView="visible"
             viewport={{ once: true }}
-            className="text-xs font-bold text-accent tracking-widest uppercase"
+            className="text-xs font-bold text-accent-ink tracking-widest uppercase"
           >
             {headerData?.eyebrow || "Testimonials"}
-          </motion.h2>
-          <motion.p
+          </motion.p>
+          <motion.h2
             variants={headerVariants}
             initial="hidden"
             whileInView="visible"
@@ -191,7 +191,7 @@ export default function TestimonialsSection({ initialTestimonials, headerData }:
             className="text-3xl sm:text-4xl font-extrabold text-primary tracking-tight"
           >
             {headerData?.title || "What Parents & Students Say"}
-          </motion.p>
+          </motion.h2>
           <motion.p
             variants={headerVariants}
             initial="hidden"

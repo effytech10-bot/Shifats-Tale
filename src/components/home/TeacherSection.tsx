@@ -93,12 +93,12 @@ export default function TeacherSection({ isTeacherFlying = false, teacherData }:
 
             {/* Compact Designation Tag under portrait */}
             <div className="mt-6 z-20 text-center w-full max-w-[280px] sm:max-w-[340px] bg-white border border-border p-3.5 rounded-xl shadow-sm hover:border-accent/30 hover:shadow-md transition-all duration-300">
-              <span className="block text-accent font-extrabold text-[10px] sm:text-xs uppercase tracking-widest">
+              <span className="block text-accent-ink font-extrabold text-[10px] sm:text-xs uppercase tracking-widest">
                 {teacherTitle}
               </span>
-              <h4 className="font-extrabold text-base sm:text-lg text-primary mt-1">
+              <p className="font-extrabold text-base sm:text-lg text-primary mt-1">
                 {teacherName}
-              </h4>
+              </p>
               <span className="block text-xs text-muted font-bold mt-0.5">
                 {teacherSubtitle}
               </span>
@@ -108,16 +108,16 @@ export default function TeacherSection({ isTeacherFlying = false, teacherData }:
           {/* Teacher Info/Letter Column */}
           <div className="lg:col-span-7 space-y-6 sm:space-y-8">
             <div className="space-y-3">
-              <motion.h2
+              <motion.p
                 variants={headerVariants}
                 initial="hidden"
                 whileInView="visible"
                 viewport={{ once: true }}
-                className="text-xs font-bold text-accent tracking-widest uppercase"
+                className="text-xs font-bold text-accent-ink tracking-widest uppercase"
               >
                 Meet Your Teacher
-              </motion.h2>
-              <motion.h3
+              </motion.p>
+              <motion.h2
                 variants={headerVariants}
                 initial="hidden"
                 whileInView="visible"
@@ -125,7 +125,7 @@ export default function TeacherSection({ isTeacherFlying = false, teacherData }:
                 className="text-3xl sm:text-4xl font-extrabold text-primary tracking-tight"
               >
                 {teacherName}
-              </motion.h3>
+              </motion.h2>
               <motion.p
                 variants={headerVariants}
                 initial="hidden"
@@ -186,6 +186,7 @@ export default function TeacherSection({ isTeacherFlying = false, teacherData }:
                 href={whatsappLink}
                 target="_blank"
                 rel="noopener noreferrer"
+                aria-label="Contact Sir on WhatsApp (opens in a new tab)"
                 className="primary-btn flex items-center justify-center space-x-2 w-full sm:w-auto text-center hover:shadow-md hover:scale-[1.01] transition-all"
               >
                 <Send className="h-4 w-4" />

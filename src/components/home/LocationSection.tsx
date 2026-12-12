@@ -25,7 +25,7 @@ export default function LocationSection({ infoData }: { infoData?: any }) {
                   <MapPin className="h-5.5 w-5.5" />
                 </div>
                 <div>
-                  <h4 className="font-extrabold text-primary text-base sm:text-lg">Physical Venue</h4>
+                  <h3 className="font-extrabold text-primary text-base sm:text-lg">Physical Venue</h3>
                   <p className="text-sm text-text mt-1.5 leading-relaxed font-medium">
                     {content.address || siteInfo.address}
                   </p>
@@ -38,7 +38,7 @@ export default function LocationSection({ infoData }: { infoData?: any }) {
                   <Train className="h-5.5 w-5.5" />
                 </div>
                 <div>
-                  <h4 className="font-extrabold text-primary text-base sm:text-lg">How to reach</h4>
+                  <h3 className="font-extrabold text-primary text-base sm:text-lg">How to reach</h3>
                   <p className="text-sm text-text mt-1.5 leading-relaxed font-medium">
                     {content.transitInfo || `Conveniently located ${siteInfo.nearbyLandmark} in Rangunia. Easily accessible from all parts of the area by local transport (CNG/bus).`}
                   </p>
@@ -51,7 +51,7 @@ export default function LocationSection({ infoData }: { infoData?: any }) {
                   <Compass className="h-5.5 w-5.5" />
                 </div>
                 <div>
-                  <h4 className="font-extrabold text-primary text-base sm:text-lg">Security & Facilities</h4>
+                  <h3 className="font-extrabold text-primary text-base sm:text-lg">Security & Facilities</h3>
                   <p className="text-sm text-text mt-1.5 leading-relaxed font-medium">
                     {content.securityInfo || "24/7 CCTV surveillance, well-lit classrooms, and a highly secure academic environment for all students."}
                   </p>

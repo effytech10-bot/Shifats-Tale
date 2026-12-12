@@ -137,16 +137,16 @@ export default function CoursesSection({ courseItems = [], headerData }: { cours
       <div className="brand-container relative z-10">
         {/* Section Header */}
         <div className="text-center max-w-3xl mx-auto mb-16 space-y-4">
-          <motion.h2
+          <motion.p
             variants={headerVariants}
             initial="hidden"
             whileInView="visible"
             viewport={{ once: true }}
-            className="text-xs font-bold text-accent tracking-widest uppercase"
+            className="text-xs font-bold text-accent-ink tracking-widest uppercase"
           >
             {headerData?.eyebrow || "Batches & Programs"}
-          </motion.h2>
-          <motion.p
+          </motion.p>
+          <motion.h2
             variants={headerVariants}
             initial="hidden"
             whileInView="visible"
@@ -154,7 +154,7 @@ export default function CoursesSection({ courseItems = [], headerData }: { cours
             className="text-3xl sm:text-4xl font-extrabold text-primary tracking-tight"
           >
             {headerData?.title || "Offered Batches"}
-          </motion.p>
+          </motion.h2>
           <motion.p
             variants={headerVariants}
             initial="hidden"
@@ -283,9 +283,9 @@ export default function CoursesSection({ courseItems = [], headerData }: { cours
                         <span className="text-[8px] sm:text-[9px] font-extrabold uppercase tracking-widest text-accent">
                           {course.target}
                         </span>
-                        <h4 className="font-extrabold text-white text-sm sm:text-base line-clamp-1">
+                        <h3 className="font-extrabold text-white text-sm sm:text-base line-clamp-1">
                           {course.title}
-                        </h4>
+                        </h3>
                       </div>
                     </div>
                   </motion.div>

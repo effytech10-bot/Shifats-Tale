@@ -387,7 +387,7 @@ export default function Navbar() {
           )}
         />
 
-        <aside
+        <div
           id="mobile-menu"
           role="dialog"
           aria-modal="true"
@@ -594,7 +594,7 @@ export default function Navbar() {
               )}
             </div>
           </div>
-        </aside>
+        </div>
       </div>
     </>
   );

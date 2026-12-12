@@ -52,17 +52,17 @@ export default function YouTubeClassesSection({ youtubeData }: { youtubeData?: a
       <div className="brand-container">
         {/* Section Header */}
         <div className="text-center max-w-3xl mx-auto mb-16 space-y-4">
-          <motion.h2
+          <motion.p
             variants={headerVariants}
             initial="hidden"
             whileInView="visible"
             viewport={{ once: true }}
-            className="text-xs font-bold text-accent tracking-widest uppercase flex items-center justify-center gap-1.5"
+            className="text-xs font-bold text-accent-ink tracking-widest uppercase flex items-center justify-center gap-1.5"
           >
             <Sparkles className="h-3.5 w-3.5" />
             <span>{headerData.badge}</span>
-          </motion.h2>
-          <motion.p
+          </motion.p>
+          <motion.h2
             variants={headerVariants}
             initial="hidden"
             whileInView="visible"
@@ -70,7 +70,7 @@ export default function YouTubeClassesSection({ youtubeData }: { youtubeData?: a
             className="text-3xl sm:text-4xl font-extrabold text-primary tracking-tight"
           >
             {headerData.title}
-          </motion.p>
+          </motion.h2>
           <motion.p
             variants={headerVariants}
             initial="hidden"
@@ -150,7 +150,7 @@ export default function YouTubeClassesSection({ youtubeData }: { youtubeData?: a
             {/* Selected Lesson Metadata Panel Below Player */}
             <div className="p-6 rounded-2xl bg-white border border-border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 shadow-sm">
               <div className="space-y-2 flex-grow min-w-0">
-                <span className="text-[10px] font-extrabold text-accent uppercase tracking-wider block">
+                <span className="text-[10px] font-extrabold text-accent-ink uppercase tracking-wider block">
                   {currentVideo.topic}
                 </span>
                 <h3 className="font-extrabold text-primary text-base sm:text-lg md:text-xl leading-tight">

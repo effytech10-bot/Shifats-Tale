@@ -48,7 +48,7 @@ function BackgroundParticles({ count = 40, speedScale = 1.0 }) {
   );
 }
 
-export default function HeroScene() {
+export default function HeroScene({ active = true }: { active?: boolean } = {}) {
   const [reduceMotion, setReduceMotion] = useState(false);
 
   useEffect(() => {
@@ -76,6 +76,8 @@ export default function HeroScene() {
       <div className="absolute inset-0 bg-gradient-to-tr from-primary/3 to-accent/5 blur-[120px] rounded-full pointer-events-none" />
       
       <Canvas
+        frameloop={active ? "always" : "never"}
+        dpr={[1, 1.5]}
         shadows={{ type: THREE.PCFShadowMap }}
         camera={{ position: [0, 0, 5], fov: 45 }}
         className="w-full h-full bg-transparent"

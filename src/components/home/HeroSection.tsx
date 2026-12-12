@@ -1,21 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
-import dynamic from "next/dynamic";
+import React from "react";
+import LazyHeroScene from "../three/LazyHeroScene";
 import Image from "next/image";
 import { motion } from "framer-motion";
 import { Phone, Play, User } from "lucide-react";
 import { useSiteSettings } from "@/lib/providers/SiteSettingsProvider";
 
-// Dynamically import the 3D scene with SSR disabled for optimal bundle performance
-const HeroScene = dynamic(() => import("../three/HeroScene"), {
-  ssr: false,
-  loading: () => (
-    <div className="absolute inset-0 flex items-center justify-center bg-transparent">
-      <div className="w-8 h-8 border-3 border-accent/20 border-t-accent rounded-full animate-spin" />
-    </div>
-  ),
-});
 
 interface HeroSectionProps {
   heroData?: any;
@@ -59,8 +50,8 @@ export default function HeroSection({ heroData, isTeacherFlying = false, onImage
           {/* Hero Content Column */}
           <div className="lg:col-span-7 text-center lg:text-left space-y-6 sm:space-y-8">
             <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
+              initial={{ y: 16 }}
+              animate={{ y: 0 }}
               transition={{ duration: 0.6 }}
               className="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-white border border-border text-primary text-xs font-bold tracking-wide shadow-sm"
             >
@@ -70,8 +61,8 @@ export default function HeroSection({ heroData, isTeacherFlying = false, onImage
 
             <div className="space-y-4">
               <motion.h1
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
+                initial={{ y: 16 }}
+                animate={{ y: 0 }}
                 transition={{ duration: 0.6, delay: 0.1 }}
                 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-primary leading-tight"
               >
@@ -79,8 +70,8 @@ export default function HeroSection({ heroData, isTeacherFlying = false, onImage
               </motion.h1>
 
               <motion.p
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
+                initial={{ y: 16 }}
+                animate={{ y: 0 }}
                 transition={{ duration: 0.6, delay: 0.2 }}
                 className="text-base sm:text-lg md:text-xl text-text max-w-2xl mx-auto lg:mx-0 leading-relaxed"
               >
@@ -90,8 +81,8 @@ export default function HeroSection({ heroData, isTeacherFlying = false, onImage
 
             {/* CTA Buttons */}
             <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
+              initial={{ y: 16 }}
+              animate={{ y: 0 }}
               transition={{ duration: 0.6, delay: 0.3 }}
               className="flex flex-col sm:flex-row flex-wrap items-center justify-center lg:justify-start gap-4"
             >
@@ -120,8 +111,8 @@ export default function HeroSection({ heroData, isTeacherFlying = false, onImage
 
             {/* Small Trust Line */}
             <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
+              initial={{ y: 16 }}
+              animate={{ y: 0 }}
               transition={{ duration: 0.6, delay: 0.4 }}
               className="pt-2 border-t border-border/80 max-w-xl mx-auto lg:mx-0"
             >
@@ -145,7 +136,7 @@ export default function HeroSection({ heroData, isTeacherFlying = false, onImage
           >
             {/* 3D Scene Layer */}
             <div className="absolute inset-0 z-0 hidden md:block w-full h-full pointer-events-none">
-              <HeroScene />
+              <LazyHeroScene />
             </div>
 
             {/* Teacher transparent portrait (no box wrapper) */}

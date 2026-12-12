@@ -2,6 +2,8 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { requireTeacher } from "@/lib/auth-guards";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { getClientIp, rateLimit, RateLimitError } from "@/lib/rate-limit";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { getApprovedTestimonials, PUBLIC_CONTENT_TAG } from "../lib/public-content";
 
@@ -97,6 +99,26 @@ export async function deleteTestimonial(id: string) {
  * Public: Submit a review.
  * Saves in database with is_approved: false by default.
  */
+const REVIEW_LIMITS = {
+  name: { min: 2, max: 80 },
+  message: { min: 10, max: 1000 },
+  batch: { min: 2, max: 60 },
+  achievement: { max: 120 },
+};
+
+/** Reviews one visitor may send per hour. */
+const REVIEWS_PER_HOUR = 3;
+
+function cleanText(value: unknown) {
+  return typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+}
+
+/**
+ * Public review form. Checks lengths and the rating on the server, allows a
+ * few reviews per visitor per hour, and always saves the review unapproved.
+ * Returns a message instead of throwing, because Next.js hides the text of
+ * thrown errors from the browser in production.
+ */
 export async function submitReview(payload: {
   name: string;
   role: "Student" | "Parent";
@@ -104,24 +126,59 @@ export async function submitReview(payload: {
   rating: number;
   batch: string;
   achievement?: string;
-}) {
-  const supabase = await createClient();
+}): Promise<{ success: true } | { success: false; message: string }> {
+  const name = cleanText(payload?.name);
+  const message = typeof payload?.message === "string" ? payload.message.trim() : "";
+  const batch = cleanText(payload?.batch);
+  const achievement = cleanText(payload?.achievement);
+  const role = payload?.role === "Parent" ? "Parent" : payload?.role === "Student" ? "Student" : null;
+  const rating = Number(payload?.rating);
 
-  const { error } = await supabase
-    .from("testimonials")
-    .insert({
-      name: payload.name,
-      role: payload.role,
-      message: payload.message,
-      rating: payload.rating,
-      batch: payload.batch,
-      achievement: payload.achievement || null,
-      is_approved: false, // Force false for security / moderation
-    });
+  if (name.length < REVIEW_LIMITS.name.min || name.length > REVIEW_LIMITS.name.max) {
+    return { success: false, message: `Name should be ${REVIEW_LIMITS.name.min} to ${REVIEW_LIMITS.name.max} characters.` };
+  }
+  if (message.length < REVIEW_LIMITS.message.min || message.length > REVIEW_LIMITS.message.max) {
+    return { success: false, message: `Review should be ${REVIEW_LIMITS.message.min} to ${REVIEW_LIMITS.message.max} characters.` };
+  }
+  if (batch.length < REVIEW_LIMITS.batch.min || batch.length > REVIEW_LIMITS.batch.max) {
+    return { success: false, message: "Please enter your batch, for example HSC 2025." };
+  }
+  if (achievement.length > REVIEW_LIMITS.achievement.max) {
+    return { success: false, message: `Achievement should be at most ${REVIEW_LIMITS.achievement.max} characters.` };
+  }
+  if (!role) {
+    return { success: false, message: "Please choose Student or Parent." };
+  }
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+    return { success: false, message: "Please choose a rating from 1 to 5 stars." };
+  }
+
+  try {
+    const ip = await getClientIp();
+    await rateLimit(`review-submit:${ip}`, REVIEWS_PER_HOUR, 60 * 60);
+  } catch (err) {
+    if (err instanceof RateLimitError) {
+      return { success: false, message: "You've already sent a few reviews. Please try again later." };
+    }
+    throw err;
+  }
+
+  // Saved with the service key so the database can stop accepting reviews
+  // sent straight to its public API (see the testimonials migration).
+  const admin = createAdminClient();
+  const { error } = await admin.from("testimonials").insert({
+    name,
+    role,
+    message,
+    rating,
+    batch,
+    achievement: achievement || null,
+    is_approved: false, // Always moderated by a teacher
+  });
 
   if (error) {
     console.error("Failed to submit review:", error);
-    throw new Error(error.message || "Failed to submit review");
+    return { success: false, message: "Your review couldn't be sent. Please try again." };
   }
 
   return { success: true };

@@ -78,7 +78,7 @@ export default function TestimonialsSection({ initialTestimonials, headerData }:
 
     try {
       setIsSubmitting(true);
-      await submitReview({
+      const result = await submitReview({
         name,
         role,
         message,
@@ -86,6 +86,10 @@ export default function TestimonialsSection({ initialTestimonials, headerData }:
         batch,
         achievement: achievement.trim() || undefined
       });
+      if (!result.success) {
+        toast.error(result.message);
+        return;
+      }
       toast.success("Thank you! Your review has been submitted for approval.");
       
       // Reset form
@@ -353,6 +357,7 @@ export default function TestimonialsSection({ initialTestimonials, headerData }:
                       type="text"
                       required
                       value={name}
+                      maxLength={80}
                       onChange={(e) => setName(e.target.value)}
                       placeholder={
                         role === "Parent"
@@ -372,6 +377,7 @@ export default function TestimonialsSection({ initialTestimonials, headerData }:
                       required
                       rows={3}
                       value={message}
+                      maxLength={1000}
                       onChange={(e) => setMessage(e.target.value)}
                       placeholder="Write your honest review here..."
                       className="w-full px-4 py-2.5 text-sm bg-white border border-border rounded-xl focus:outline-none focus:border-accent font-semibold text-primary transition resize-none"
@@ -389,6 +395,7 @@ export default function TestimonialsSection({ initialTestimonials, headerData }:
                         type="text"
                         required
                         value={batch}
+                      maxLength={60}
                         onChange={(e) => setBatch(e.target.value)}
                         placeholder="e.g. HSC Batch 2025"
                         className="w-full px-4 py-2.5 text-sm bg-white border border-border rounded-xl focus:outline-none focus:border-accent font-semibold text-primary transition"
@@ -403,6 +410,7 @@ export default function TestimonialsSection({ initialTestimonials, headerData }:
                       <input
                         type="text"
                         value={achievement}
+                      maxLength={120}
                         onChange={(e) => setAchievement(e.target.value)}
                         placeholder="e.g. BUET CSE / board A+"
                         className="w-full px-4 py-2.5 text-sm bg-white border border-border rounded-xl focus:outline-none focus:border-accent font-semibold text-primary transition"

@@ -8,9 +8,15 @@ export const metadata: Metadata = {
 };
 
 export default async function MaterialsPage() {
-  const heroData = await getPageSection("MATERIALS", "MATERIALS_HERO");
-  const categoriesData = await getPageSection("MATERIALS", "MATERIALS_CATEGORIES");
-  const materialItems = await getSectionItems("MATERIALS_ITEMS");
+  const [
+    heroData,
+    categoriesData,
+    materialItems,
+  ] = await Promise.all([
+    getPageSection("MATERIALS", "MATERIALS_HERO"),
+    getPageSection("MATERIALS", "MATERIALS_CATEGORIES"),
+    getSectionItems("MATERIALS_ITEMS"),
+  ]);
 
   const categories = categoriesData?.content?.categories || [];
 

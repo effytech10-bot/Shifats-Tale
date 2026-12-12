@@ -8,8 +8,13 @@ export const metadata: Metadata = {
 };
 
 export default async function ResultsPage() {
-  const heroData = await getPageSection("RESULTS", "RESULTS_HERO");
-  const studentItems = await getSectionItems("RESULTS_STUDENTS");
+  const [
+    heroData,
+    studentItems,
+  ] = await Promise.all([
+    getPageSection("RESULTS", "RESULTS_HERO"),
+    getSectionItems("RESULTS_STUDENTS"),
+  ]);
 
   return <ResultsClient heroData={heroData} studentItems={studentItems} />;
 }

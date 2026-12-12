@@ -8,8 +8,13 @@ export const metadata: Metadata = {
 };
 
 export default async function GalleryPage() {
-  const heroData = await getPageSection("GALLERY", "GALLERY_HERO");
-  const albumsData = await getPageSection("GALLERY", "GALLERY_ALBUMS");
+  const [
+    heroData,
+    albumsData,
+  ] = await Promise.all([
+    getPageSection("GALLERY", "GALLERY_HERO"),
+    getPageSection("GALLERY", "GALLERY_ALBUMS"),
+  ]);
 
   return <GalleryClient heroData={heroData} albumsData={albumsData} />;
 }

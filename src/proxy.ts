@@ -1,7 +1,20 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+const PROTECTED_PREFIXES = ["/student", "/teacher", "/pending-approval", "/account-disabled"];
+const AUTH_PREFIXES = ["/login", "/register", "/forgot-password", "/reset-password"];
+
 export default async function proxy(request: NextRequest) {
+  const path = request.nextUrl.pathname;
+
+  // Public website pages read no session on the server, so they skip the
+  // Supabase round trip below. Only signed-in areas and the auth pages need it.
+  const isProtectedPath = PROTECTED_PREFIXES.some((prefix) => path.startsWith(prefix));
+  const isAuthPath = AUTH_PREFIXES.some((prefix) => path.startsWith(prefix));
+  if (!isProtectedPath && !isAuthPath) {
+    return NextResponse.next();
+  }
+
   let response = NextResponse.next({
     request,
   });
@@ -37,13 +50,6 @@ export default async function proxy(request: NextRequest) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-
-  const path = request.nextUrl.pathname;
-  const isProtectedPath =
-    path.startsWith("/student") ||
-    path.startsWith("/teacher") ||
-    path.startsWith("/pending-approval") ||
-    path.startsWith("/account-disabled");
 
   // Redirect to login if user attempts to access protected routes without a session
   if (isProtectedPath && !user) {

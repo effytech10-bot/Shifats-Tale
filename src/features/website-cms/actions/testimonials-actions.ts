@@ -2,7 +2,8 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { requireTeacher } from "@/lib/auth-guards";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
+import { getApprovedTestimonials, PUBLIC_CONTENT_TAG } from "../lib/public-content";
 
 export interface TestimonialItem {
   id: string;
@@ -22,20 +23,7 @@ export interface TestimonialItem {
  * Public: Get all approved testimonials for displaying on the home page.
  */
 export async function getPublicTestimonials(): Promise<TestimonialItem[]> {
-  const supabase = await createClient();
-
-  const { data, error } = await supabase
-    .from("testimonials")
-    .select("*")
-    .eq("is_approved", true)
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    console.error("Failed to fetch public testimonials:", error);
-    return [];
-  }
-
-  return data || [];
+  return (await getApprovedTestimonials()) as TestimonialItem[];
 }
 
 /**
@@ -77,7 +65,8 @@ export async function toggleTestimonialApproval(id: string, isApproved: boolean)
     throw new Error("Failed to update testimonial status");
   }
 
-  revalidatePath("/");
+  revalidateTag(PUBLIC_CONTENT_TAG, { expire: 0 });
+  revalidatePath("/", "layout");
   return { success: true };
 }
 
@@ -99,7 +88,8 @@ export async function deleteTestimonial(id: string) {
     throw new Error("Failed to delete testimonial");
   }
 
-  revalidatePath("/");
+  revalidateTag(PUBLIC_CONTENT_TAG, { expire: 0 });
+  revalidatePath("/", "layout");
   return { success: true };
 }
 

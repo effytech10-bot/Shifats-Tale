@@ -9,8 +9,13 @@ export const metadata: Metadata = {
 };
 
 export default async function ReviewsPage() {
-  const heroData = await getPageSection("REVIEWS", "REVIEWS_HERO");
-  const testimonialsData = await getPublicTestimonials();
+  const [
+    heroData,
+    testimonialsData,
+  ] = await Promise.all([
+    getPageSection("REVIEWS", "REVIEWS_HERO"),
+    getPublicTestimonials(),
+  ]);
 
   return <ReviewsClient heroData={heroData} testimonialsData={testimonialsData} />;
 }

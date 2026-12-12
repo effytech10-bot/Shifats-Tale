@@ -8,9 +8,15 @@ export const metadata: Metadata = {
 };
 
 export default async function NewsEventsPage() {
-  const heroData = await getPageSection("NEWS_EVENTS", "NEWS_EVENTS_HERO");
-  const newsEventItems = await getSectionItems("NEWS_EVENTS_ITEMS");
-  const categoriesData = await getPageSection("NEWS_EVENTS", "NEWS_EVENTS_CATEGORIES");
+  const [
+    heroData,
+    newsEventItems,
+    categoriesData,
+  ] = await Promise.all([
+    getPageSection("NEWS_EVENTS", "NEWS_EVENTS_HERO"),
+    getSectionItems("NEWS_EVENTS_ITEMS"),
+    getPageSection("NEWS_EVENTS", "NEWS_EVENTS_CATEGORIES"),
+  ]);
   const categories = categoriesData?.content?.categories && Array.isArray(categoriesData.content.categories) && categoriesData.content.categories.length > 0
     ? categoriesData.content.categories
     : ["EVENT", "NOTICE", "NEWS"];

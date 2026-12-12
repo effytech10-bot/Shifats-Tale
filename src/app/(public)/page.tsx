@@ -9,17 +9,42 @@ export const metadata: Metadata = {
 };
 
 export default async function HomePage() {
-  const homeHeroSection = await getPageSection("HOME", "HOME_HERO");
-  const homeStatsSection = await getPageSection("HOME", "HOME_STATS");
-  const homeWhyChooseSection = await getPageSection("HOME", "HOME_WHY_CHOOSE");
-  const homeTeacherSection = await getPageSection("HOME", "HOME_TEACHER");
-  const homeTopStudentsSection = await getPageSection("HOME", "HOME_TOP_STUDENTS");
-  const homeYoutubeSection = await getPageSection("HOME", "HOME_YOUTUBE_CLASSES");
-  const homeGallerySection = await getPageSection("HOME", "HOME_GALLERY");
-  
-  const allCourses = await getSectionItems("COURSES_CARDS");
-  const homeCoursesSection = await getPageSection("HOME", "HOME_FEATURED_COURSES");
-  
+  const [
+    homeHeroSection,
+    homeStatsSection,
+    homeWhyChooseSection,
+    homeTeacherSection,
+    homeTopStudentsSection,
+    homeYoutubeSection,
+    homeGallerySection,
+    allCourses,
+    homeCoursesSection,
+    allStudents,
+    homeSuccessSection,
+    albumsSection,
+    testimonialsData,
+    homeTestimonialsSection,
+    homeNewsEventsSection,
+    newsEventItems,
+  ] = await Promise.all([
+    getPageSection("HOME", "HOME_HERO"),
+    getPageSection("HOME", "HOME_STATS"),
+    getPageSection("HOME", "HOME_WHY_CHOOSE"),
+    getPageSection("HOME", "HOME_TEACHER"),
+    getPageSection("HOME", "HOME_TOP_STUDENTS"),
+    getPageSection("HOME", "HOME_YOUTUBE_CLASSES"),
+    getPageSection("HOME", "HOME_GALLERY"),
+    getSectionItems("COURSES_CARDS"),
+    getPageSection("HOME", "HOME_FEATURED_COURSES"),
+    getSectionItems("RESULTS_STUDENTS"),
+    getPageSection("HOME", "HOME_STUDENT_SUCCESS"),
+    getPageSection("GALLERY", "GALLERY_ALBUMS"),
+    getPublicTestimonials(),
+    getPageSection("HOME", "HOME_TESTIMONIALS"),
+    getPageSection("HOME", "HOME_NEWS_EVENTS"),
+    getSectionItems("NEWS_EVENTS_ITEMS"),
+  ]);
+
   const selectedCourseIds: string[] = homeCoursesSection?.content?.selectedCourseIds || [];
   
   // Filter courses based on selected IDs and preserve the selection order
@@ -30,8 +55,6 @@ export default async function HomePage() {
   // Fallback to all courses if none are selected (for initial state before admin selects any)
   const displayCourses = featuredCourses.length > 0 ? featuredCourses : allCourses.slice(0, 5);
 
-  const allStudents = await getSectionItems("RESULTS_STUDENTS");
-  const homeSuccessSection = await getPageSection("HOME", "HOME_STUDENT_SUCCESS");
   
   const selectedStudentIds: string[] = homeSuccessSection?.content?.selectedStudentIds || [];
   
@@ -43,7 +66,6 @@ export default async function HomePage() {
   // Fallback to all students if none are selected
   const displayStudents = featuredStudents.length > 0 ? featuredStudents : allStudents.slice(0, 5);
 
-  const albumsSection = await getPageSection("GALLERY", "GALLERY_ALBUMS");
   // @ts-ignore
   const { albumsData } = await import("@/data/albums");
   const allAlbums = albumsSection?.content?.albums || albumsData;
@@ -55,9 +77,6 @@ export default async function HomePage() {
     
   const displayAlbums = featuredAlbums.length > 0 ? featuredAlbums : allAlbums.slice(0, 4);
 
-  // Fetch approved testimonials dynamically
-  const testimonialsData = await getPublicTestimonials();
-  const homeTestimonialsSection = await getPageSection("HOME", "HOME_TESTIMONIALS");
   
   const selectedTestimonialIds: string[] = homeTestimonialsSection?.content?.selectedTestimonialIds || [];
   
@@ -67,9 +86,6 @@ export default async function HomePage() {
     
   const displayTestimonials = featuredTestimonials.length > 0 ? featuredTestimonials : testimonialsData.slice(0, 9);
 
-  // Fetch home page news & events section and all news items
-  const homeNewsEventsSection = await getPageSection("HOME", "HOME_NEWS_EVENTS");
-  const newsEventItems = await getSectionItems("NEWS_EVENTS_ITEMS");
 
   return <HomeClient 
     heroData={homeHeroSection}

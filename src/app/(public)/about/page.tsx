@@ -30,15 +30,27 @@ export const metadata: Metadata = {
 };
 
 export default async function AboutPage() {
-  const aboutHeroSection = await getPageSection("ABOUT", "ABOUT_HERO");
-  const aboutMetricsSection = await getPageSection("ABOUT", "ABOUT_METRICS");
-  const aboutEducationSection = await getPageSection("ABOUT", "ABOUT_EDUCATION");
-  const aboutResearchSection = await getPageSection("ABOUT", "ABOUT_RESEARCH_EXP");
-  const aboutPublicationsSection = await getPageSection("ABOUT", "ABOUT_PUBLICATIONS");
-  const aboutTrainingSection = await getPageSection("ABOUT", "ABOUT_TRAINING");
-  const aboutProjectsSection = await getPageSection("ABOUT", "ABOUT_PROJECTS");
-  const aboutSkillsSection = await getPageSection("ABOUT", "ABOUT_SKILLS");
-  const aboutEcaSection = await getPageSection("ABOUT", "ABOUT_ECA");
+  const [
+    aboutHeroSection,
+    aboutMetricsSection,
+    aboutEducationSection,
+    aboutResearchSection,
+    aboutPublicationsSection,
+    aboutTrainingSection,
+    aboutProjectsSection,
+    aboutSkillsSection,
+    aboutEcaSection,
+  ] = await Promise.all([
+    getPageSection("ABOUT", "ABOUT_HERO"),
+    getPageSection("ABOUT", "ABOUT_METRICS"),
+    getPageSection("ABOUT", "ABOUT_EDUCATION"),
+    getPageSection("ABOUT", "ABOUT_RESEARCH_EXP"),
+    getPageSection("ABOUT", "ABOUT_PUBLICATIONS"),
+    getPageSection("ABOUT", "ABOUT_TRAINING"),
+    getPageSection("ABOUT", "ABOUT_PROJECTS"),
+    getPageSection("ABOUT", "ABOUT_SKILLS"),
+    getPageSection("ABOUT", "ABOUT_ECA"),
+  ]);
 
   return (
     <div className="relative pt-20 pb-0 bg-bg-soft text-text flex flex-col min-h-screen selection:bg-accent selection:text-primary overflow-x-hidden">

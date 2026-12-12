@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { generateR2DownloadUrl } from "@/lib/r2";
 import { createClient } from "@/lib/supabase/server";
 import { requireTeacher } from "@/lib/auth-guards";
+import { INLINE_TYPES, servedContentType } from "@/lib/files/allowed-uploads";
 
 const MAX_KEY_LENGTH = 512;
 
@@ -89,15 +90,21 @@ export async function GET(req: NextRequest) {
     const isPdf = cleanedName.toLowerCase().endsWith(".pdf") || key.toLowerCase().endsWith(".pdf");
     const filename = isPdf && !cleanedName.toLowerCase().endsWith(".pdf") ? `${cleanedName}.pdf` : cleanedName;
 
-    const resHeaders = new Headers(noStore);
-    resHeaders.set(
-      "Content-Type",
-      fileRes.headers.get("Content-Type") || (isPdf ? "application/pdf" : "application/octet-stream")
+    // Only known document and image types keep their type, and only PDFs and
+    // images open inside the browser. Anything else is sent as a download, so
+    // a stored HTML or SVG file can never run on this domain.
+    const contentType = servedContentType(
+      fileRes.headers.get("Content-Type") || (isPdf ? "application/pdf" : null),
+      filename
     );
+    const showInline = !isDownload && INLINE_TYPES.has(contentType);
+
+    const resHeaders = new Headers(noStore);
+    resHeaders.set("Content-Type", contentType);
     resHeaders.set("X-Content-Type-Options", "nosniff");
     resHeaders.set(
       "Content-Disposition",
-      `${isDownload ? "attachment" : "inline"}; filename="${filename}"`
+      `${showInline ? "inline" : "attachment"}; filename="${filename}"`
     );
 
     return new NextResponse(fileRes.body as any, {

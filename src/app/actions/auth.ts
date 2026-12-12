@@ -88,24 +88,42 @@ export async function logoutAction(scope: "current" | "all" = "current") {
   }
 }
 
-import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+/** How long after sign-up the code can be read without a session (for the email confirmation case). */
+const NEW_ACCOUNT_WINDOW_MS = 15 * 60 * 1000;
 
 /**
- * Fetches the generated student code for a newly registered user using Service Role.
- * This is needed because the user might not have an active session yet (email confirmation required),
- * so they cannot bypass RLS themselves.
+ * Returns the student code of the account that just registered.
+ *
+ * It answers only for the caller's own account: either the signed-in user,
+ * or, when sign-up left no session (email confirmation), an account created
+ * in the last few minutes. Any other user ID gets null, so the action can't
+ * be used to look up other students' codes.
  */
 export async function getStudentCodeByUserId(userId: string) {
-  if (!userId) return null;
-
-  const supabase = createSupabaseClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
+  if (!userId || typeof userId !== "string") return null;
 
   try {
+    const sessionClient = await createClient();
+    const {
+      data: { user: sessionUser },
+    } = await sessionClient.auth.getUser();
+
+    const admin = createAdminClient();
+
+    if (sessionUser) {
+      if (sessionUser.id !== userId) return null;
+    } else {
+      const { data: authData, error: authError } = await admin.auth.admin.getUserById(userId);
+      const createdAt = authData?.user?.created_at ? Date.parse(authData.user.created_at) : NaN;
+      if (authError || Number.isNaN(createdAt) || Date.now() - createdAt > NEW_ACCOUNT_WINDOW_MS) {
+        return null;
+      }
+    }
+
     // 1. Get profile ID
-    const { data: profile } = await supabase
+    const { data: profile } = await admin
       .from("profiles")
       .select("id")
       .eq("auth_user_id", userId)
@@ -114,7 +132,7 @@ export async function getStudentCodeByUserId(userId: string) {
     if (!profile) return null;
 
     // 2. Get student code
-    const { data: studentProfile } = await supabase
+    const { data: studentProfile } = await admin
       .from("student_profiles")
       .select("student_code")
       .eq("profile_id", profile.id)

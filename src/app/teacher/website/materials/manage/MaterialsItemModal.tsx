@@ -44,7 +44,7 @@ export default function MaterialsItemModal({ item, categories, onClose, onSave }
     const toastId = toast.loading("Initializing Cloudflare R2 upload...");
     try {
       // 1. Get pre-signed upload URL from Cloudflare R2
-      const urlResult = await getPreSignedUploadUrl(file.name, file.type || "application/pdf");
+      const urlResult = await getPreSignedUploadUrl(file.name, file.type || "application/pdf", file.size);
       if (!urlResult.success || !urlResult.uploadUrl || !urlResult.r2Key) {
         throw new Error(urlResult.error || "Failed to initialize Cloudflare R2 upload");
       }
@@ -55,7 +55,7 @@ export default function MaterialsItemModal({ item, categories, onClose, onSave }
       await new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.open("PUT", urlResult.uploadUrl, true);
-        xhr.setRequestHeader("Content-Type", file.type || "application/pdf");
+        xhr.setRequestHeader("Content-Type", urlResult.contentType || file.type || "application/pdf");
 
         xhr.onload = () => {
           if (xhr.status >= 200 && xhr.status < 300) {

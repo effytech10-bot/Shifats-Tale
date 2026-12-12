@@ -269,7 +269,6 @@ export default function CoursesSection({ courseItems = [], headerData }: { cours
                         fill
                         sizes={`${cardWidth}px`}
                         className="object-cover transition-transform duration-700 ease-out group-hover:scale-105 pointer-events-none"
-                        priority={absOffset <= 1}
                       />
                       
                       {/* Dark gradient overlay for title contrast */}
@@ -362,7 +361,6 @@ export default function CoursesSection({ courseItems = [], headerData }: { cours
                   alt={selectedCourse.title}
                   fill
                   className="object-contain"
-                  priority
                 />
               </div>
 

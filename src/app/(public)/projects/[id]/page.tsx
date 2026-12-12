@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { ProjectResources } from "@/components/about/ProjectResources";
+import SmartImage from "@/components/common/SmartImage";
 
 // Detail pages are rendered on first visit, then served from the cache
 // and refreshed in the background like the other public pages.
@@ -85,10 +86,13 @@ export default async function ProjectDetailsPage({ params }: ProjectDetailsProps
           
           {/* Hero Image */}
           <div className="w-full h-64 sm:h-80 md:h-[400px] relative">
-            <img 
-              src={project.imageUrl} 
-              alt={project.title} 
-              className="w-full h-full object-cover"
+            <SmartImage
+              src={project.imageUrl}
+              alt={project.title}
+              fill
+              priority
+              sizes="(max-width: 1280px) 100vw, 1200px"
+              className="object-cover"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent" />
             

@@ -124,7 +124,6 @@ export default function YouTubeClassesSection({ youtubeData }: { youtubeData?: a
                         fill
                         sizes="(max-width: 768px) 100vw, 800px"
                         className="object-cover transition-transform duration-700 group-hover:scale-103 opacity-80"
-                        priority
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-primary-dark/95 via-primary-dark/40 to-transparent" />
                     </div>

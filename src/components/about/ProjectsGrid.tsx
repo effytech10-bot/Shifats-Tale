@@ -7,6 +7,7 @@ import * as LucideIcons from "lucide-react";
 import { 
   Play, ArrowRight, ChevronLeft, ChevronRight, ChevronDown
 } from "lucide-react";
+import SmartImage from "@/components/common/SmartImage";
 
 interface ProjectsGridProps {
   projects: ProjectItem[];
@@ -178,10 +179,12 @@ export const ProjectsGrid: React.FC<ProjectsGridProps> = ({ projects, header }) 
             >
               {/* Image side */}
               <div className="lg:w-[45%] relative h-64 lg:h-auto lg:min-h-full overflow-hidden group shrink-0">
-                <img 
-                  src={featuredProject.imageUrl} 
-                  alt={featuredProject.title} 
-                  className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                <SmartImage
+                  src={featuredProject.imageUrl}
+                  alt={featuredProject.title}
+                  fill
+                  sizes="(max-width: 1024px) 100vw, 45vw"
+                  className="object-cover transition-transform duration-700 group-hover:scale-105"
                 />
                 <div className="absolute inset-0 bg-black/20 group-hover:bg-black/10 transition-colors" />
                 <div className="absolute top-6 left-6 bg-accent text-primary text-[10px] font-black uppercase tracking-widest px-3 py-1.5 rounded-md">
@@ -253,10 +256,12 @@ export const ProjectsGrid: React.FC<ProjectsGridProps> = ({ projects, header }) 
                 >
                   {/* Left Image */}
                   <div className="w-full sm:w-[40%] h-48 sm:h-full relative overflow-hidden shrink-0">
-                    <img 
-                      src={project.imageUrl} 
-                      alt={project.title} 
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    <SmartImage
+                      src={project.imageUrl}
+                      alt={project.title}
+                      fill
+                      sizes="(max-width: 640px) 100vw, 40vw"
+                      className="object-cover group-hover:scale-105 transition-transform duration-500"
                     />
                   </div>
                   

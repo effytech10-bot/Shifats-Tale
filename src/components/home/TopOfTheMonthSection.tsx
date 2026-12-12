@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Crown, Trophy, ChevronLeft, ChevronRight, Award, Star } from "lucide-react";
 import { topStudentsData } from "@/data/top-students";
+import SmartImage from "@/components/common/SmartImage";
 
 export default function TopOfTheMonthSection({ topStudentsData: dynamicData }: { topStudentsData?: any }) {
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -164,10 +165,12 @@ export default function TopOfTheMonthSection({ topStudentsData: dynamicData }: {
                         
                         <div className="relative w-full h-full rounded-full overflow-hidden border-[6px] border-white shadow-[0_0_0_2px_rgba(251,181,3,0.3)] bg-[#FFFCF2] flex items-center justify-center">
                             {student.image ? (
-                              <img
+                              <SmartImage
                                 src={student.image}
                                 alt={student.name}
-                                className="w-full h-full object-cover object-top group-hover:scale-110 transition-transform duration-700"
+                                fill
+                                sizes="160px"
+                                className="object-cover object-top group-hover:scale-110 transition-transform duration-700"
                               />
                             ) : (
                               <div className="text-4xl text-[#FBB503] opacity-30">

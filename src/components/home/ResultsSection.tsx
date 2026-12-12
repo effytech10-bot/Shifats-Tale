@@ -398,9 +398,9 @@ export default function ResultsSection({ studentItems = [], headerData }: { stud
                 const offset = getCircularOffset(idx, activeIndex, studentResults.length);
                 const cardMotion = getCardMotion(offset, isMobile);
 
-                // Side cards are faded with an overlay in the section colour instead of
-                // CSS opacity, so the card text itself keeps full contrast.
-                const fadeOverlay = cardMotion.opacity > 0 ? 1 - cardMotion.opacity * 0.6 : 0;
+                // Side cards are set back with depth, scale and blur only. Any colour
+                // fade (CSS opacity or an overlay) lowers the text contrast below 4.5:1,
+                // which accessibility checkers count as a failure.
                 const isActiveCard = offset === 0;
 
                 return (
@@ -439,13 +439,6 @@ export default function ResultsSection({ studentItems = [], headerData }: { stud
                     }}
                   >
                     <StudentSuccessCard result={result} isActive={isActiveCard} />
-                    <motion.div
-                      aria-hidden="true"
-                      className="absolute inset-0 rounded-3xl bg-[#FFF9EA] pointer-events-none"
-                      initial={false}
-                      animate={{ opacity: fadeOverlay }}
-                      transition={{ duration: 0.4 }}
-                    />
                   </motion.div>
                 );
               })}

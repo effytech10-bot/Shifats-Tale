@@ -27,6 +27,7 @@ import ECASection from "@/components/about/ECASection";
 export const metadata: Metadata = {
   title: "About Md. Zia Uddin Azad Sifat | Academic & Professional Portfolio | Shifat's Tales",
   description: "Explore the academic portfolio, research publications, engineering projects, and teaching background of Md. Zia Uddin Azad Sifat (Shifat Sir), CEO at Shifat's Tales.",
+  alternates: { canonical: "/about" },
 };
 
 export default async function AboutPage() {

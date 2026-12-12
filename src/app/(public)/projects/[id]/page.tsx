@@ -1,4 +1,5 @@
 import React from "react";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { projectsData, ProjectItem } from "@/data/about";
 import { getPageSection } from "@/features/website-cms/actions/content-actions";
@@ -43,6 +44,20 @@ const getIcon = (name: string, className: string = "w-5 h-5") => {
     default: return <div className={`rounded-full bg-current ${className}`} />;
   }
 };
+
+export async function generateMetadata({ params }: ProjectDetailsProps): Promise<Metadata> {
+  const { id } = await params;
+  const aboutProjectsSection = await getPageSection("ABOUT", "ABOUT_PROJECTS");
+  const projectsList: ProjectItem[] = aboutProjectsSection?.content?.projects || projectsData;
+  const project = projectsList.find((p: ProjectItem) => p.id === id);
+  if (!project) return { title: "Project Not Found | Shifat's Tales" };
+
+  return {
+    title: `${project.title} | Projects | Shifat's Tales`,
+    description: project.shortDescription,
+    alternates: { canonical: `/projects/${encodeURIComponent(id)}` },
+  };
+}
 
 export default async function ProjectDetailsPage({ params }: ProjectDetailsProps) {
   const { id } = await params;

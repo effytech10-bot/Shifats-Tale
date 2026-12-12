@@ -1,5 +1,6 @@
 import React from "react";
-import Link from "next/link";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { albumsData } from "@/data/albums";
 import { getPageSection } from "@/features/website-cms/actions/content-actions";
 import AlbumDetailsClient from "./AlbumDetailsClient";
@@ -10,23 +11,32 @@ export async function generateStaticParams() {
   return [];
 }
 
-export default async function AlbumDetailsPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+async function findAlbum(id: string) {
   const albumsSection = await getPageSection("GALLERY", "GALLERY_ALBUMS");
   const albums = albumsSection?.content?.albums || albumsData;
-  const album = albums.find((a: any) => a.id === id);
+  return albums.find((a: any) => a.id === id);
+}
 
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params;
+  const album = await findAlbum(id);
+  if (!album) return { title: "Album Not Found | Shifat's Tales" };
+
+  const title = album.title ? `${album.title} | Photo Gallery | Shifat's Tales` : "Photo Gallery | Shifat's Tales";
+  return {
+    title,
+    description: album.description || "Photos from classes and events at Shifat's Tales.",
+    alternates: { canonical: `/gallery/${encodeURIComponent(id)}` },
+  };
+}
+
+export default async function AlbumDetailsPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const album = await findAlbum(id);
+
+  // A missing album returns a real 404, so search engines drop the address.
   if (!album) {
-    return (
-      <div className="bg-[#FFFCF2] min-h-screen pt-28 pb-20 flex items-center justify-center">
-        <div className="text-center">
-          <h2 className="text-2xl font-bold text-[#010E62]">Album not found</h2>
-          <Link href="/gallery" className="text-[#FBB503] font-medium mt-4 inline-block hover:underline">
-            Return to Gallery
-          </Link>
-        </div>
-      </div>
-    );
+    notFound();
   }
 
   return <AlbumDetailsClient album={album} />;

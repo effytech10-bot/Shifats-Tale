@@ -5,6 +5,7 @@ import { getPageSection, getSectionItems } from "@/features/website-cms/actions/
 export const metadata: Metadata = {
   title: "Success Stories & Alumni | Shifat's Tales",
   description: "Explore the brilliant minds who have achieved top ranks in engineering and medical admission tests under our guidance.",
+  alternates: { canonical: "/results" },
 };
 
 export default async function ResultsPage() {

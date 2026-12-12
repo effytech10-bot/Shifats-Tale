@@ -4,6 +4,7 @@ import "./globals.css";
 import { getGlobalSettings } from "@/features/website-cms/actions/global-settings";
 import { SiteSettingsProvider } from "@/lib/providers/SiteSettingsProvider";
 import { Toaster } from "react-hot-toast";
+import { SITE_URL } from "@/lib/seo/site-url";
 
 const outfit = Outfit({
   variable: "--font-outfit",
@@ -19,6 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const siteInfo = await getGlobalSettings();
 
   return {
+    metadataBase: new URL(SITE_URL),
     title: siteInfo.coachingCenterName,
     description: siteInfo.shortDescription,
     keywords: [
@@ -38,7 +40,10 @@ export async function generateMetadata(): Promise<Metadata> {
       type: "website",
       locale: "en_US",
       siteName: siteInfo.coachingCenterName.split(" - ")[0],
-    }
+    },
+    twitter: {
+      card: "summary_large_image",
+    },
   };
 }
 

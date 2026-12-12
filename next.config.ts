@@ -41,6 +41,15 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  async redirects() {
+    return [
+      // Old addresses for pages that live elsewhere. Permanent (308) so search
+      // engines move their ranking to the real page.
+      { source: "/academic/calendar", destination: "/academic-calendar", permanent: true },
+      { source: "/academic/academic-calendar", destination: "/academic-calendar", permanent: true },
+      { source: "/projects", destination: "/about", permanent: true },
+    ];
+  },
   async headers() {
     return [
       {

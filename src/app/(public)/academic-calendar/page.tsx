@@ -5,6 +5,7 @@ import { getPageSection } from "@/features/website-cms/actions/content-actions";
 export const metadata: Metadata = {
   title: "Academic Calendar | Shifat's Tales",
   description: "Explore Shifat Sir's complete academic calendar and roadmap.",
+  alternates: { canonical: "/academic-calendar" },
 };
 
 export default async function AcademicCalendarPage() {

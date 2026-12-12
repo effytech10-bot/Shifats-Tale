@@ -146,7 +146,7 @@ export default function TechnicalSkillsSection({ skills, header }: TechnicalSkil
                     </React.Fragment>
                   ))}
                 </h3>
-                <p className="text-[13px] text-[#718096] font-medium leading-relaxed mb-6">
+                <p className="text-[13px] text-[#4A5568] font-medium leading-relaxed mb-6">
                   {description}
                 </p>
 

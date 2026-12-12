@@ -248,7 +248,7 @@ export default function ECASection({ ecaItems, header }: ECASectionProps) {
                 key={page}
                 onClick={() => setCurrentPage(page)}
                 className={`w-9 h-9 rounded-full text-[14px] font-bold flex items-center justify-center transition-all ${
-                  page === currentPage ? "bg-[#010E62] text-white shadow-md" : "text-[#718096] hover:bg-white hover:text-[#010E62]"
+                  page === currentPage ? "bg-[#010E62] text-white shadow-md" : "text-[#4A5568] hover:bg-white hover:text-[#010E62]"
                 }`}
               >
                 {page}

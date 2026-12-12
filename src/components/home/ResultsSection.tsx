@@ -145,7 +145,7 @@ const StudentSuccessCard = ({ result, isActive }: { result: any; isActive: boole
     <div className={`w-full h-full rounded-3xl p-6 flex flex-col justify-between bg-[#FFFDF9] border border-[#E7E0D2] transition-all duration-500 shadow-lg relative group/card select-none text-center ${
       isActive 
         ? "hover:shadow-[0_20px_45px_rgba(251,181,3,0.25)] hover:border-accent/80 hover:bg-[#FFFDF9]" 
-        : "opacity-60 border-transparent bg-white/50"
+        : "border-transparent bg-white/50"
     }`}>
       {/* Background card corner ambient glow */}
       {isActive && (
@@ -398,9 +398,15 @@ export default function ResultsSection({ studentItems = [], headerData }: { stud
                 const offset = getCircularOffset(idx, activeIndex, studentResults.length);
                 const cardMotion = getCardMotion(offset, isMobile);
 
+                // Side cards are faded with an overlay in the section colour instead of
+                // CSS opacity, so the card text itself keeps full contrast.
+                const fadeOverlay = cardMotion.opacity > 0 ? 1 - cardMotion.opacity * 0.6 : 0;
+                const isActiveCard = offset === 0;
+
                 return (
                   <motion.div
                     key={result.id}
+                    aria-hidden={isActiveCard ? undefined : true}
                     className="absolute left-1/2 top-1/2 w-[280px] sm:w-[360px] h-[520px] sm:h-[580px]"
                     style={{
                       zIndex: cardMotion.zIndex,
@@ -417,7 +423,7 @@ export default function ResultsSection({ studentItems = [], headerData }: { stud
                       z: cardMotion.z,
                       rotateY: cardMotion.rotateY,
                       scale: cardMotion.scale,
-                      opacity: cardMotion.opacity,
+                      opacity: cardMotion.opacity > 0 ? 1 : 0,
                       filter: cardMotion.blur > 0 ? `blur(${cardMotion.blur}px)` : "none",
                     }}
                     transition={{
@@ -432,7 +438,14 @@ export default function ResultsSection({ studentItems = [], headerData }: { stud
                       }
                     }}
                   >
-                    <StudentSuccessCard result={result} isActive={offset === 0} />
+                    <StudentSuccessCard result={result} isActive={isActiveCard} />
+                    <motion.div
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-3xl bg-[#FFF9EA] pointer-events-none"
+                      initial={false}
+                      animate={{ opacity: fadeOverlay }}
+                      transition={{ duration: 0.4 }}
+                    />
                   </motion.div>
                 );
               })}

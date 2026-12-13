@@ -16,8 +16,8 @@ const keyLetter = z.enum(["ক", "খ", "গ", "ঘ", ""]);
 
 export const linkPaperSchema = z
   .object({
-    examId: z.string().regex(UUID_RE, "Exam not found."),
-    title: z.string().trim().min(1, "Give the paper a name.").max(120),
+    examId: z.string().regex(UUID_RE, "পরীক্ষাটা পাওয়া যায়নি।"),
+    title: z.string().trim().min(1, "প্রশ্নপত্রের একটা নাম দিন।").max(120),
     institution: z.string().trim().max(120).default(""),
     subject: z.string().trim().max(80).default(""),
     className: z.string().trim().max(40).default(""),
@@ -26,17 +26,19 @@ export const linkPaperSchema = z
     rollDigits: z
       .number()
       .int()
-      .refine((d) => (ROLL_DIGIT_OPTIONS as readonly number[]).includes(d), "Roll digits must be 3, 4 or 5"),
+      .refine((d) => (ROLL_DIGIT_OPTIONS as readonly number[]).includes(d), "রোল ৩, ৪ বা ৫ ডিজিটের হতে হবে।"),
     marksPerQuestion: z.number().positive().max(100),
     negativeMarks: z.number().min(0).max(100),
+    /** the bank questions on the paper, so the generator can show which were used lately */
+    questionIds: z.array(z.string().regex(UUID_RE)).max(MAX_QUESTIONS).default([]),
   })
   .superRefine((v, ctx) => {
     const n = v.answerKeys[0]?.length ?? 0;
     if (v.answerKeys.some((k) => k.length !== n)) {
-      ctx.addIssue({ code: "custom", path: ["answerKeys"], message: "Every set must have the same number of questions." });
+      ctx.addIssue({ code: "custom", path: ["answerKeys"], message: "সব সেটে প্রশ্নের সংখ্যা সমান হতে হবে।" });
     }
     if (v.answerKeys.every((k) => k.every((a) => a === ""))) {
-      ctx.addIssue({ code: "custom", path: ["answerKeys"], message: "Give the answers first: no question has an answer." });
+      ctx.addIssue({ code: "custom", path: ["answerKeys"], message: "আগে উত্তর দিন: কোনো প্রশ্নের উত্তর দেওয়া নেই।" });
     }
   });
 

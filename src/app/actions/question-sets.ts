@@ -18,6 +18,8 @@ type ActionResult<T = unknown> = { success: true; data: T } | { success: false; 
 
 const fail = (message: string): ActionResult<never> => ({ success: false, message });
 const errorMessage = (err: unknown) => (err instanceof Error ? err.message : "কাজটা করা যায়নি। আবার চেষ্টা করুন।");
+/** Postgres "no such column" (42703), or PostgREST not knowing it yet (PGRST204). */
+const isMissingColumn = (e: { code?: string } | null) => e?.code === "42703" || e?.code === "PGRST204";
 
 export interface LinkableExam {
   id: string;
@@ -152,7 +154,9 @@ export async function linkQuestionSetPaperAction(input: LinkPaperInput): Promise
       paper_key: null,
       created_by: profile.id,
     };
-    const { error } = await admin.from("question_set_papers").upsert(paper, { onConflict: "exam_id" });
+    let { error } = await admin.from("question_set_papers").upsert({ ...paper, question_ids: v.questionIds }, { onConflict: "exam_id" });
+    // before the question_ids column is added the paper is still kept, only without its questions
+    if (error && isMissingColumn(error)) ({ error } = await admin.from("question_set_papers").upsert(paper, { onConflict: "exam_id" }));
     if (error) {
       return fail(
         `OMR-এর উত্তর সংরক্ষিত হয়েছে, কিন্তু পেপারের রেকর্ড রাখা যায়নি (${error.message}). ডাটাবেসে question_set_papers টেবিলের SQL চালানো হয়েছে কি না দেখুন।`

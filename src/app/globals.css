@@ -13,6 +13,69 @@
   --color-text: #1F2937; /* Main Text */
   --color-muted: #5B6472; /* Muted Text (darkened for WCAG AA contrast) */
   --color-border: #E7E0D2; /* Border */
+
+  /* Surfaces and lines for app screens (question set generator first; see the UI/UX kit's tokens) */
+  --color-card: #FFFFFF;
+  --color-sunken: #F6F1E4; /* segmented controls, skeletons, paper backdrop */
+  --color-line: #EFE9DC; /* dividers inside cards */
+  --color-line-strong: #CFC6B3; /* input and secondary button borders */
+  --color-primary-soft: #E8EAF4; /* chosen chip */
+  --color-primary-tint: #F3F4FA; /* chosen card */
+  --color-on-primary: #FFFFFF; /* text on primary buttons */
+
+  /* Semantic colours: a light container and the dark text that goes on it (AA 4.5:1) */
+  --color-success: #15803D;
+  --color-success-soft: #DCFCE7;
+  --color-success-ink: #14532D;
+  --color-warning: #B45309;
+  --color-warning-soft: #FEF3C7;
+  --color-warning-ink: #713F12;
+  --color-danger: #B91C1C;
+  --color-danger-soft: #FEE2E2;
+  --color-danger-ink: #991B1B;
+  --color-info-soft: #DBEAFE;
+  --color-info-ink: #1E3A8A;
+
+  --shadow-card: 0 1px 2px rgba(1, 14, 98, 0.04), 0 6px 20px rgba(1, 14, 98, 0.06);
+  --shadow-sheet: 0 -6px 20px rgba(1, 14, 98, 0.06);
+  --shadow-paper: 0 2px 12px rgba(31, 41, 55, 0.12);
+}
+
+/*
+ * Dark values, ready for when the app gets a dark mode (nothing sets data-theme yet).
+ * Cards get lighter instead of casting shadows; semantic containers get dark and soft.
+ */
+[data-theme="dark"] {
+  --background: #0B0F1F;
+  --foreground: #E7E9F2;
+  --color-primary: #AFC0FF;
+  --color-primary-dark: #8FA4F5;
+  --color-bg: #0B0F1F;
+  --color-bg-soft: #0B0F1F;
+  --color-text: #E7E9F2;
+  --color-muted: #A3A9BA;
+  --color-border: #2A3047;
+  --color-card: #151A2E;
+  --color-sunken: #1D2340;
+  --color-line: #232A44;
+  --color-line-strong: #3A4263;
+  --color-primary-soft: #232C57;
+  --color-primary-tint: #1A2142;
+  --color-on-primary: #0B0F1F;
+  --color-success: #4ADE80;
+  --color-success-soft: #12301F;
+  --color-success-ink: #BBF7D0;
+  --color-warning: #FBBF24;
+  --color-warning-soft: #33270B;
+  --color-warning-ink: #FDE68A;
+  --color-danger: #F87171;
+  --color-danger-soft: #3A1414;
+  --color-danger-ink: #FECACA;
+  --color-info-soft: #14244A;
+  --color-info-ink: #BFDBFE;
+  --shadow-card: none;
+  --shadow-sheet: none;
+  --shadow-paper: none;
 }
 
 @theme inline {
@@ -28,6 +91,28 @@
   --color-text: var(--color-text);
   --color-muted: var(--color-muted);
   --color-border: var(--color-border);
+  --color-card: var(--color-card);
+  --color-sunken: var(--color-sunken);
+  --color-line: var(--color-line);
+  --color-line-strong: var(--color-line-strong);
+  --color-primary-soft: var(--color-primary-soft);
+  --color-primary-tint: var(--color-primary-tint);
+  --color-on-primary: var(--color-on-primary);
+  --color-success: var(--color-success);
+  --color-success-soft: var(--color-success-soft);
+  --color-success-ink: var(--color-success-ink);
+  --color-warning: var(--color-warning);
+  --color-warning-soft: var(--color-warning-soft);
+  --color-warning-ink: var(--color-warning-ink);
+  --color-danger: var(--color-danger);
+  --color-danger-soft: var(--color-danger-soft);
+  --color-danger-ink: var(--color-danger-ink);
+  --color-info-soft: var(--color-info-soft);
+  --color-info-ink: var(--color-info-ink);
+  --shadow-card: var(--shadow-card);
+  --shadow-sheet: var(--shadow-sheet);
+  --shadow-paper: var(--shadow-paper);
+  --font-bengali: var(--font-hind-siliguri), "Noto Sans Bengali", sans-serif;
   
   --font-sans: var(--font-inter), sans-serif;
   --font-display: var(--font-outfit), sans-serif;
@@ -470,4 +555,24 @@
 
 .animate-pulse-glow {
   animation: loader-pulse-glow 3s ease-in-out infinite;
+}
+
+/* Motion from the UI/UX kit: 150 / 220 / 300 ms, ease-out; nothing moves when the user asks for less motion */
+@keyframes qs-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes qs-pop {
+  from { opacity: 0; transform: scale(0.85); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes qs-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+.qs-rise { animation: qs-rise 220ms ease-out both; }
+.qs-pop { animation: qs-pop 300ms ease-out both; }
+.qs-pulse { animation: qs-pulse 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .qs-rise, .qs-pop, .qs-pulse { animation: none; }
 }

@@ -33,7 +33,12 @@ import {
   bulkUpdate,
   deleteQuestions,
   deleteTaxonomyNode,
+  generatorPool,
+  getQuestionsByIds,
   listQuestions,
+  recentQuestionUse,
+  type PoolQuestion,
+  type RecentUse,
   listUploads,
   loadTaxonomy,
   saveCutQuestions,
@@ -154,6 +159,42 @@ export async function listQuestionsAction(
   try {
     await requireTeacher();
     return { success: true, data: await listQuestions(createAdminClient(), filter) };
+  } catch (err) {
+    return fail(errorMessage(err));
+  }
+}
+
+/** These questions on cards, in the order given: a saved draft of the generator coming back. */
+export async function getQuestionsByIdsAction(ids: string[]): Promise<ActionResult<{ cards: BankCard[] }>> {
+  try {
+    await requireTeacher();
+    return { success: true, data: { cards: await getQuestionsByIds(createAdminClient(), ids) } };
+  } catch (err) {
+    return fail(errorMessage(err));
+  }
+}
+
+/** The subject's ready questions for picking by rule, and which of them were on an exam paper lately. */
+export async function generatorPoolAction(input: {
+  classId: string | null;
+  subjectId: string;
+}): Promise<ActionResult<{ pool: PoolQuestion[]; recent: Record<string, RecentUse>; recentSupported: boolean }>> {
+  try {
+    await requireTeacher();
+    const db = createAdminClient();
+    const [pool, recent] = await Promise.all([generatorPool(db, input), recentQuestionUse(db, new Date())]);
+    return { success: true, data: { pool, recent: recent.uses, recentSupported: recent.supported } };
+  } catch (err) {
+    return fail(errorMessage(err));
+  }
+}
+
+/** Questions on exam papers in the last 30 days, for the "used lately" note on the pick list. */
+export async function recentQuestionUseAction(): Promise<ActionResult<{ recent: Record<string, RecentUse>; supported: boolean }>> {
+  try {
+    await requireTeacher();
+    const r = await recentQuestionUse(createAdminClient(), new Date());
+    return { success: true, data: { recent: r.uses, supported: r.supported } };
   } catch (err) {
     return fail(errorMessage(err));
   }

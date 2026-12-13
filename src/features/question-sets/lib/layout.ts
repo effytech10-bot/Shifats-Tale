@@ -192,11 +192,29 @@ function wrapText(text: string, width: number, fontPx: number): string[] {
 /** Height of the header block, so the layout knows where questions start. */
 const SCAN_ROW = 100; // scannable first row: roll boxes, title, set box
 
+const INSTRUCTION_H = 44;
+const hasInstruction = (cfg: ExamConfig) => !!cfg.instruction?.trim();
+
 function headerBottom(cfg: ExamConfig, pageNo: number): number {
   if (pageNo > 1) return TOP0 + 34 + 12;
   const two = !!(cfg.institution && cfg.title);
-  if (cfg.scannable) return SCAN_TOP + SCAN_ROW + (two ? 40 : 0) + 48 + 14;
-  return TOP0 + 54 + (two ? 40 : 0) + 48 + 14;
+  const extra = hasInstruction(cfg) ? INSTRUCTION_H : 0;
+  if (cfg.scannable) return SCAN_TOP + SCAN_ROW + (two ? 40 : 0) + 48 + 14 + extra;
+  return TOP0 + 54 + (two ? 40 : 0) + 48 + 14 + extra;
+}
+
+/** The instruction line under the black band (page 1), shrunk to fit one line. */
+function drawInstruction(ctx: CanvasRenderingContext2D, cfg: ExamConfig, bandBottom: number) {
+  if (!hasInstruction(cfg)) return;
+  const text = cfg.instruction!.trim();
+  const room = PAGE_W - 2 * MX;
+  let fs = 24;
+  ctx.font = `${fs}px ${FONT}`;
+  while (fs > 16 && ctx.measureText(text).width > room) ctx.font = `${--fs}px ${FONT}`;
+  ctx.fillStyle = "#222";
+  ctx.textAlign = "left";
+  ctx.fillText(text, MX, bandBottom + 32);
+  ctx.fillStyle = "#111";
 }
 
 /** Header in the style of a printed coaching sheet: big title, then a black band with time, subject and marks. */
@@ -251,6 +269,7 @@ function newPage(cfg: ExamConfig, code: string, pageNo: number) {
     ctx.textAlign = "right";
     ctx.fillText(`পূর্ণমান: ${cfg.fullMarks || "-"}`, PAGE_W - MX - 16, y + 34);
     ctx.fillStyle = "#111";
+    drawInstruction(ctx, cfg, y + 48);
   } else if (pageNo === 1) {
     const two = !!(cfg.institution && cfg.title);
     ctx.textAlign = "center";
@@ -289,6 +308,7 @@ function newPage(cfg: ExamConfig, code: string, pageNo: number) {
     ctx.textAlign = "right";
     ctx.fillText(`পূর্ণমান: ${cfg.fullMarks || "-"}`, PAGE_W - MX - 16, y + 34);
     ctx.fillStyle = "#111";
+    drawInstruction(ctx, cfg, y + 48);
   } else {
     ctx.textAlign = "left";
     ctx.font = `22px ${FONT}`;
@@ -564,16 +584,24 @@ export async function buildSet(items: BankItem[], cfg: ExamConfig, code: string,
     answers,
     order: items.map((it) => ({ itemId: it.id, questionIds: it.questions.map((q) => q.id) })),
     scan,
+    sizePct: Math.round(size * 100),
+    columns: cols,
   };
+}
+
+/** Set number i (0-based) of a paper: the question order and option shuffle come from the seed. */
+export function buildSetAt(items: BankItem[], cfg: ExamConfig, i: number): Promise<GeneratedSet> {
+  const code = setCodes(cfg)[i];
+  const original = i === 0 && cfg.firstSetOriginal;
+  const order = original || cfg.shuffleQuestions === false ? items : shuffled(items, cfg.seed + i * 7919);
+  return buildSet(order, cfg, code, original ? null : cfg.seed + i * 104729);
 }
 
 export async function buildAllSets(items: BankItem[], cfg: ExamConfig): Promise<GeneratedSet[]> {
   const codes = setCodes(cfg);
   const out: GeneratedSet[] = [];
   for (let i = 0; i < codes.length; i++) {
-    const original = i === 0 && cfg.firstSetOriginal;
-    const order = original ? items : shuffled(items, cfg.seed + i * 7919);
-    out.push(await buildSet(order, cfg, codes[i], original ? null : cfg.seed + i * 104729));
+    out.push(await buildSetAt(items, cfg, i));
   }
   return out;
 }

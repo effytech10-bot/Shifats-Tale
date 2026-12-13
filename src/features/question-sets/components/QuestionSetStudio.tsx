@@ -5,7 +5,7 @@ import { FileUp, ListChecks, Library, Printer, Loader2, ClipboardList, type Luci
 import { EMPTY_META, ExtractView, type ExtractMeta } from "./ExtractView";
 import { AnswerView } from "./AnswerView";
 import { BankView } from "./BankView";
-import { GenerateView } from "./GenerateView";
+import { GeneratorFlow, scrollToTop } from "./generator/GeneratorFlow";
 import { ExamsView } from "./ExamsView";
 import { buildDraft, type Draft } from "../lib/items";
 import { placementNames, saveItemsToBank } from "../lib/cloud";
@@ -23,17 +23,29 @@ const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: "exams", label: "আমার পরীক্ষা ও রেজাল্ট", icon: ClipboardList },
 ];
 
-export function QuestionSetStudio({ initialTab = "extract" }: { initialTab?: Tab }) {
-  const [tab, setTab] = useState<Tab>(initialTab === "bank" || initialTab === "exams" ? initialTab : "extract");
+const isTab = (t: string): t is Tab => TABS.some((x) => x.id === t);
+
+export function QuestionSetStudio({ initialTab = "extract", header }: { initialTab?: Tab; header?: React.ReactNode }) {
+  const [tab, setTabState] = useState<Tab>(isTab(initialTab) && initialTab !== "answer" ? initialTab : "extract");
+  // keep ?tab= in the address, so the sidebar shows the right page and a reload opens the same tab
+  const setTab = (t: Tab) => {
+    setTabState(t);
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("tab") !== t) {
+      url.searchParams.set("tab", t);
+      window.history.replaceState(window.history.state, "", url.pathname + url.search);
+    }
+  };
   const [pages, setPages] = useState<PageDoc[]>([]);
   const [meta, setMeta] = useState<ExtractMeta>(EMPTY_META);
   const { taxonomy, reload: reloadTaxonomy } = useTaxonomy();
   // the sidebar's "Question Bank" link opens the same page with ?tab=bank
   useEffect(() => {
-    if (initialTab === "bank" || initialTab === "exams") setTab(initialTab);
+    if (isTab(initialTab) && initialTab !== "answer") setTabState(initialTab);
   }, [initialTab]);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [genItems, setGenItems] = useState<BankItem[]>([]);
+  // questions sent to the generator from the bank or a fresh upload; nonce makes a repeat send count
+  const [incoming, setIncoming] = useState<{ items: BankItem[]; nonce: number } | null>(null);
   const [bankKey, setBankKey] = useState(0);
   const [examId, setExamId] = useState<string | null>(null);
 
@@ -49,7 +61,7 @@ export function QuestionSetStudio({ initialTab = "extract" }: { initialTab?: Tab
     }
     setDraft(d);
     setTab("answer");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    scrollToTop();
   };
 
   const save = async (items: BankItem[], thenGenerate: boolean) => {
@@ -88,17 +100,19 @@ export function QuestionSetStudio({ initialTab = "extract" }: { initialTab?: Tab
     setDraft(null);
     setMeta((m) => ({ ...m, source: "" }));
     if (thenGenerate) {
-      setGenItems(items);
+      setIncoming({ items, nonce: Date.now() });
       setTab("generate");
     } else setTab("bank");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    scrollToTop();
   };
 
-  const enabled = (t: Tab) => (t === "answer" ? !!draft : t === "generate" ? genItems.length > 0 : true);
+  const enabled = (t: Tab) => (t === "answer" ? !!draft : true);
 
   return (
-    <div className="space-y-5">
-      <nav className="flex flex-wrap gap-2">
+    <div className="space-y-6">
+      {tab !== "generate" && header}
+      {/* the generator has its own header and steps, so it opens on its own from the sidebar */}
+      <nav className="flex flex-wrap gap-2" hidden={tab === "generate"}>
         {TABS.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
@@ -128,27 +142,25 @@ export function QuestionSetStudio({ initialTab = "extract" }: { initialTab?: Tab
           reloadTaxonomy={reloadTaxonomy}
           onUpload={() => setTab("extract")}
           onUse={(items) => {
-            setGenItems(items);
+            setIncoming({ items, nonce: Date.now() });
             setTab("generate");
-            window.scrollTo({ top: 0, behavior: "smooth" });
+            scrollToTop();
           }}
         />
       )}
-      {genItems.length > 0 && (
-        // hidden, not unmounted, while the saved exam is open, so going back keeps the generated sets
-        <div hidden={tab !== "generate"}>
-          <GenerateView
-            key={genItems.map((i) => i.id).join()}
-            items={genItems}
-            onBack={() => setTab("bank")}
-            onOpenExam={(id) => {
-              setExamId(id);
-              setTab("exams");
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
-          />
-        </div>
-      )}
+      {/* hidden, not unmounted, on other tabs, so going to the bank or an exam keeps the sets */}
+      <div hidden={tab !== "generate"}>
+        <GeneratorFlow
+          taxonomy={taxonomy}
+          incoming={incoming}
+          onOpenBank={() => setTab("bank")}
+          onOpenExam={(id) => {
+            setExamId(id);
+            setTab("exams");
+            scrollToTop();
+          }}
+        />
+      </div>
       {tab === "exams" && <ExamsView openId={examId} setOpenId={setExamId} onMake={() => setTab("bank")} />}
     </div>
   );

@@ -6,7 +6,8 @@ import { QuestionSetStudio } from "@/features/question-sets/components/QuestionS
 
 export const dynamic = "force-dynamic";
 
-export default async function QuestionSetsPage() {
+export default async function QuestionSetsPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }) {
+  const { tab } = await searchParams;
   const { destination } = await resolveAuthenticatedDestination();
   if (destination === "UNAUTHENTICATED") redirect("/login");
   if (destination !== "TEACHER_DASHBOARD") redirect("/");
@@ -14,10 +15,10 @@ export default async function QuestionSetsPage() {
   return (
     <div className="space-y-6">
       <DashboardPageHeader
-        title="প্রশ্ন সেট জেনারেটর"
-        description="প্রশ্নপত্রের ছবি বা PDF আপলোড করো, উত্তর দাও, প্রশ্ন ব্যাংকে রাখো, তারপর এলোমেলো করে কয়েকটা সেট বানিয়ে প্রিন্ট করো। পরীক্ষার সাথে যুক্ত করলে OMR অ্যাপে স্ক্যান হয়ে নম্বর ছাত্রের রেজাল্টে চলে যায়।"
+        title="প্রশ্ন ব্যাংক ও সেট জেনারেটর"
+        description="প্রশ্নপত্রের ছবি বা PDF আপলোড করো, উত্তর দাও, শ্রেণি-বিষয়-অধ্যায় ধরে প্রশ্ন ব্যাংকে রাখো, তারপর এলোমেলো করে কয়েকটা সেট বানিয়ে প্রিন্ট করো। পরীক্ষার সাথে যুক্ত করলে OMR অ্যাপে স্ক্যান হয়ে নম্বর ছাত্রের রেজাল্টে চলে যায়।"
       />
-      <QuestionSetStudio />
+      <QuestionSetStudio initialTab={tab === "bank" || tab === "exams" ? tab : "extract"} />
     </div>
   );
 }

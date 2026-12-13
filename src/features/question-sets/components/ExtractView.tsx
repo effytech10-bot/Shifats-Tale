@@ -5,25 +5,34 @@ import { BoxEditor, type BoxLabel } from "./BoxEditor";
 import { autoHeadY, detectOnCanvas, loadFileAsCanvases, newId, orderBoxes, straighten } from "../lib/image";
 import type { Box, PageDoc } from "../lib/types";
 import { toBn } from "../lib/layout";
+import { EMPTY_PLACEMENT, PlacementPicker, type PlacementValue } from "./bank/PlacementPicker";
+import { DifficultyPicker, TagsPicker } from "./bank/LabelsPicker";
+import type { Difficulty, Taxonomy } from "@/lib/question-bank/model";
 
 export interface ExtractMeta {
   source: string;
-  className: string;
-  subject: string;
-  chapter: string;
+  /** where the questions go in the bank */
+  placement: PlacementValue;
+  qtype: "MCQ" | "MCQ_MULTI";
+  difficulty: Difficulty | null;
+  tags: string[];
 }
+
+export const EMPTY_META: ExtractMeta = { source: "", placement: EMPTY_PLACEMENT, qtype: "MCQ", difficulty: null, tags: [] };
 
 interface Props {
   pages: PageDoc[];
   setPages: React.Dispatch<React.SetStateAction<PageDoc[]>>;
   meta: ExtractMeta;
   setMeta: React.Dispatch<React.SetStateAction<ExtractMeta>>;
+  taxonomy: Taxonomy | null;
+  reloadTaxonomy: () => Promise<unknown>;
   onCrop: () => void;
 }
 
 const TYPE_LABEL: Record<Box["type"], string> = { question: "প্রশ্ন", stimulus: "উদ্দীপক", continuation: "আগের প্রশ্নের বাকি অংশ" };
 
-export function ExtractView({ pages, setPages, meta, setMeta, onCrop }: Props) {
+export function ExtractView({ pages, setPages, meta, setMeta, taxonomy, reloadTaxonomy, onCrop }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState(0);
@@ -188,11 +197,34 @@ export function ExtractView({ pages, setPages, meta, setMeta, onCrop }: Props) {
             }}
           />
         </label>
-        <div className="grid grid-cols-2 gap-3 rounded-2xl border border-border bg-white p-4">
+        <div className="space-y-3 rounded-2xl border border-border bg-white p-4">
           <Field label="প্রশ্নের উৎস/নাম" value={meta.source} onChange={(v) => setMeta((m) => ({ ...m, source: v }))} placeholder="যেমন: অধ্যায় ২ মডেল টেস্ট" />
-          <Field label="শ্রেণি" value={meta.className} onChange={(v) => setMeta((m) => ({ ...m, className: v }))} placeholder="যেমন: দশম" />
-          <Field label="বিষয়" value={meta.subject} onChange={(v) => setMeta((m) => ({ ...m, subject: v }))} placeholder="যেমন: উচ্চতর গণিত" />
-          <Field label="অধ্যায়" value={meta.chapter} onChange={(v) => setMeta((m) => ({ ...m, chapter: v }))} placeholder="যেমন: ২, ৪" />
+          <p className="text-xs font-bold text-text">প্রশ্নগুলো ব্যাংকের কোথায় যাবে</p>
+          <PlacementPicker taxonomy={taxonomy} value={meta.placement} onChange={(placement) => setMeta((m) => ({ ...m, placement }))} onAdded={reloadTaxonomy} />
+          <div className="grid gap-1 text-xs font-bold text-muted">
+            <span>প্রশ্নের ধরন</span>
+            <div className="flex gap-1.5">
+              {(["MCQ", "MCQ_MULTI"] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  aria-pressed={meta.qtype === t}
+                  onClick={() => setMeta((m) => ({ ...m, qtype: t }))}
+                  className={`rounded-full border px-3 py-1 text-xs font-bold ${meta.qtype === t ? "border-primary bg-primary text-white" : "border-border bg-white text-text"}`}
+                >
+                  {t === "MCQ" ? "সাধারণ MCQ" : "বহুপদী সমাপ্তিসূচক"}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="grid gap-1 text-xs font-bold text-muted">
+            <span>কঠিনতা (সব প্রশ্নে বসবে, পরে আলাদা করে বদলানো যাবে)</span>
+            <DifficultyPicker value={meta.difficulty} onChange={(difficulty) => setMeta((m) => ({ ...m, difficulty }))} />
+          </div>
+          <div className="grid gap-1 text-xs font-bold text-muted">
+            <span>ট্যাগ</span>
+            <TagsPicker value={meta.tags} onChange={(tags) => setMeta((m) => ({ ...m, tags }))} />
+          </div>
         </div>
       </div>
       {error && <p className="rounded-xl bg-red-50 px-4 py-2 text-sm font-semibold text-red-700">{error}</p>}

@@ -35,8 +35,9 @@ class Query implements PromiseLike<any> {
   private head = false;
   private count = false;
   private one: "maybe" | "single" | null = null;
-  private orderBy: { col: string; asc: boolean } | null = null;
+  private orderBy: { col: string; asc: boolean }[] = [];
   private max: number | null = null;
+  private skip = 0;
   private onConflict: string[] = [];
   private ignoreDuplicates = false;
 
@@ -98,7 +99,31 @@ class Query implements PromiseLike<any> {
     return this;
   }
   order(col: string, opts?: { ascending?: boolean }) {
-    this.orderBy = { col, asc: opts?.ascending !== false };
+    this.orderBy.push({ col, asc: opts?.ascending !== false });
+    return this;
+  }
+  /** jsonb/array contains: every given value is in the row's array */
+  contains(c: string, vs: any[]) {
+    this.filters.push((r) => Array.isArray(r[c]) && vs.every((v) => r[c].includes(v)));
+    return this;
+  }
+  /** case-insensitive LIKE with % wildcards and backslash escapes */
+  ilike(c: string, pattern: string) {
+    const re = new RegExp(
+      "^" +
+        pattern
+          .replace(/\\(.)|([.*+?^${}()|[\]\\])|(%)|(_)/g, (_m, esc, special, pct, und) =>
+            esc !== undefined ? esc.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : special ? `\\${special}` : pct ? ".*" : und ? "." : ""
+          ) +
+        "$",
+      "is"
+    );
+    this.filters.push((r) => typeof r[c] === "string" && re.test(r[c]));
+    return this;
+  }
+  range(from: number, to: number) {
+    this.skip = from;
+    this.max = to - from + 1;
     return this;
   }
   limit(n: number) {
@@ -129,11 +154,17 @@ class Query implements PromiseLike<any> {
     let out: Row[] = [];
     if (this.op === "select") {
       out = all.filter((r) => this.match(r));
-      if (this.orderBy) {
-        const { col, asc } = this.orderBy;
-        out = [...out].sort((a, b) => (a[col] < b[col] ? -1 : a[col] > b[col] ? 1 : 0) * (asc ? 1 : -1));
+      if (this.orderBy.length) {
+        const cmp = (x: any, y: any) => (x === y ? 0 : x === null || x === undefined ? 1 : y === null || y === undefined ? -1 : x < y ? -1 : 1);
+        out = [...out].sort((a, b) => {
+          for (const { col, asc } of this.orderBy) {
+            const c = cmp(a[col], b[col]) * (asc ? 1 : -1);
+            if (c) return c;
+          }
+          return 0;
+        });
       }
-      if (this.max !== null) out = out.slice(0, this.max);
+      if (this.skip || this.max !== null) out = out.slice(this.skip, this.max !== null ? this.skip + this.max : undefined);
       if (this.head) return { data: null, error: null, count: out.length };
     } else if (this.op === "insert") {
       for (const p of this.payload) {

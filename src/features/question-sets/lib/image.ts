@@ -5,7 +5,9 @@
  */
 import { detectQuestions, estimateSkew, resizeGray, type Gray } from "./detect";
 import type { Box, PageDoc, Part } from "./types";
-import { detectOptions, type GrayBuf } from "./options";
+import { cropGray, refineBoxes } from "./crop";
+import type { GrayBuf } from "./options";
+import { answerMarks, takeOutSolutions, type TextItem } from "./solution";
 
 export const DETECT_WIDTH = 1500; // detection runs at this canonical width (tuned on real scans)
 
@@ -55,9 +57,49 @@ async function pdfToCanvases(file: File): Promise<HTMLCanvasElement[]> {
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, c.width, c.height);
     await page.render({ canvasContext: ctx, viewport: vp, canvas: c } as never).promise;
+    // the page's own text, where it has one: answer lines of papers with solutions are found by it
+    try {
+      const tc = await page.getTextContent();
+      const items: TextItem[] = [];
+      for (const raw of tc.items) {
+        const it = raw as unknown as { str?: string; transform?: number[]; width?: number };
+        if (!it.str || !it.transform) continue;
+        const t = pdfjs.Util.transform(vp.transform, it.transform) as number[];
+        const h = Math.hypot(t[2], t[3]);
+        if (!(h > 0)) continue;
+        items.push({ str: it.str, x: t[4], y: t[5] - h, w: (it.width ?? 0) * vp.scale, h });
+      }
+      PAGE_TEXT.set(c, items);
+    } catch {
+      // a page whose text can't be read is cut from its picture alone
+    }
     out.push(c);
   }
   return out;
+}
+
+const PAGE_TEXT = new WeakMap<HTMLCanvasElement, TextItem[]>();
+
+/** The PDF text of a page canvas (empty for photos and scans). */
+export function pageText(c: HTMLCanvasElement): TextItem[] {
+  return PAGE_TEXT.get(c) ?? [];
+}
+
+/**
+ * Take solutions ("উত্তর: d", "সমাধান: ...") out of the boxes of pages that come in order, and
+ * give their questions those answers. Changes the pages' boxes in place.
+ */
+export function applySolutions(pages: PageDoc[]): { answerLines: number; answered: number } {
+  const sp = pages.map((p) => {
+    const text = pageText(p.canvas);
+    return { ordered: orderBoxes(p), text, marks: answerMarks(text) };
+  });
+  const answerLines = sp.reduce((n, p) => n + p.marks.length, 0);
+  if (!answerLines) return { answerLines: 0, answered: 0 };
+  const drop = takeOutSolutions(sp);
+  if (drop.size) for (const p of pages) p.boxes = p.boxes.filter((b) => !drop.has(b.id));
+  const answered = pages.reduce((n, p) => n + p.boxes.filter((b) => b.type === "question" && b.answer).length, 0);
+  return { answerLines, answered };
 }
 
 export async function loadFileAsCanvases(file: File): Promise<HTMLCanvasElement[]> {
@@ -97,7 +139,23 @@ export async function straighten(c: HTMLCanvasElement): Promise<{ canvas: HTMLCa
   const g = grayOf(c, Math.round(c.width * s), Math.round(c.height * s));
   await yieldUI();
   const skew = estimateSkew(g);
-  return { canvas: rotateCanvas(c, skew), skew };
+  const out = rotateCanvas(c, skew);
+  const text = PAGE_TEXT.get(c);
+  if (text && out !== c) {
+    // the text turns with the page, about its centre
+    const a = (skew * Math.PI) / 180;
+    const cx = c.width / 2;
+    const cy = c.height / 2;
+    PAGE_TEXT.set(
+      out,
+      text.map((t) => {
+        const dx = t.x - cx;
+        const dy = t.y - cy;
+        return { ...t, x: cx + dx * Math.cos(a) - dy * Math.sin(a), y: cy + dx * Math.sin(a) + dy * Math.cos(a) };
+      }),
+    );
+  }
+  return { canvas: out, skew };
 }
 
 /** Run detection on a (straightened) page canvas; boxes are returned in page pixel coordinates. */
@@ -122,6 +180,8 @@ export async function detectOnCanvas(c: HTMLCanvasElement, expected: number | nu
     groupSize: 2,
     col: b.col,
   }));
+  // light-gray print the detection does not see (option circles) is taken into the boxes
+  refineBoxes(pageGray(c), boxes, cols);
   for (const b of boxes) if (b.type === "stimulus") b.headY = autoHeadY({ canvas: c }, b);
   return { boxes, cols };
 }
@@ -265,178 +325,46 @@ export function autoHeadY(page: PageDoc | { canvas: HTMLCanvasElement }, b: Box)
   return Math.round(b.y + Math.min((segs[end][1] + next[0]) / 2, segs[end][1] + h0 * 0.5));
 }
 
-/** Grayscale copy of a canvas, for option detection. */
-/** Scale a gray crop so its paper is white (255): print keeps its tone, however faint. */
-function paperToWhite(g: GrayBuf): GrayBuf {
-  const hist = new Uint32Array(256);
-  for (let i = 0; i < g.data.length; i++) hist[g.data[i]]++;
-  let n = 0;
-  let paper = 255;
-  for (let v = 0; v < 256; v++) {
-    n += hist[v];
-    if (n >= g.data.length * 0.85) {
-      paper = v;
-      break;
-    }
+/** Full-size gray of a page canvas, made once per canvas. */
+const grayCache = new WeakMap<HTMLCanvasElement, GrayBuf>();
+export function pageGray(c: HTMLCanvasElement): GrayBuf {
+  let g = grayCache.get(c);
+  if (!g) {
+    g = grayOf(c, c.width, c.height);
+    grayCache.set(c, g);
   }
-  const k = 255 / Math.max(1, paper);
-  const d = new Uint8Array(g.data.length);
-  for (let i = 0; i < d.length; i++) d[i] = Math.min(255, Math.round(g.data[i] * k));
-  return { data: d, w: g.w, h: g.h };
+  return g;
 }
 
-function grayBuf(ctx: CanvasRenderingContext2D, w: number, h: number): GrayBuf {
-  const d = ctx.getImageData(0, 0, w, h).data;
-  const g = new Uint8Array(w * h);
-  for (let i = 0, j = 0; j < g.length; i += 4, j++) g[j] = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000;
-  return { data: g, w, h };
+/** A gray buffer as a PNG data URL. */
+export function grayToDataURL(g: GrayBuf): string {
+  const c = canvasOf(g.w, g.h);
+  const ctx = c.getContext("2d")!;
+  const im = ctx.createImageData(g.w, g.h);
+  for (let i = 0, j = 0; i < g.data.length; i++, j += 4) {
+    im.data[j] = im.data[j + 1] = im.data[j + 2] = g.data[i];
+    im.data[j + 3] = 255;
+  }
+  ctx.putImageData(im, 0, 0);
+  return c.toDataURL("image/png");
 }
+
+export type Cropped = Part & { gray?: GrayBuf; clean: GrayBuf; raw: GrayBuf };
 
 /** Crop a box from a page. For a question's first part, the printed number is whited out. */
-export function cropBox(page: PageDoc, box: Box, eraseNumber: boolean, findOptions = false): Part & { gray?: GrayBuf } {
-  const src = page.canvas;
-  // a stimulus loses its instruction line; the set prints a new one with the new question numbers
-  const b = box.type === "stimulus" && box.headY != null && box.headY > box.y + 4 && box.headY < box.y + box.h - 4 ? { ...box, y: box.headY, h: box.y + box.h - box.headY } : box;
-  let c = canvasOf(Math.max(1, Math.round(b.w)), Math.max(1, Math.round(b.h)));
-  let ctx = c.getContext("2d", { willReadFrequently: true })!;
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, c.width, c.height);
-  ctx.drawImage(src, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h);
-  // the crop as printed, before the paper is whitened: a faint option ring can lose its thin sides
-  // to the whitening, so the ring search gets a second look at this copy. It follows every cut below.
-  let raw: HTMLCanvasElement | null = null;
-  let rawCtx: CanvasRenderingContext2D | null = null;
-  if (findOptions) {
-    raw = canvasOf(c.width, c.height);
-    rawCtx = raw.getContext("2d", { willReadFrequently: true })!;
-    rawCtx.drawImage(c, 0, 0);
-    rawCtx.fillStyle = "#fff";
-  }
-  cleanBackground(ctx, c.width, c.height);
-  let numberW = 0;
-  let line = { top: 0, height: 0 };
-  const minLine = page.canvas.width * 0.009; // a real text line is at least this tall
-  if (eraseNumber) {
-    const nx = b.numx != null ? b.numx - b.x : Math.round(page.canvas.width * 0.025);
-    numberW = Math.max(0, Math.min(c.width * 0.3, nx + 2));
-    // the number gutter: whiten its full height (old number, stray marks, rules); text lines are indented past it
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, numberW, c.height);
-    rawCtx?.fillRect(0, 0, numberW, c.height);
-  }
-  let segs = rowSegments(ctx, c.width, c.height);
-  // slivers of the neighbouring line cut by the box edge are whited out
-  const edge = Math.max(3, Math.round(page.canvas.width * 0.002));
-  const wipe = (sg: [number, number]) => {
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, Math.max(0, sg[0] - 1), c.width, sg[1] - sg[0] + 3);
-    rawCtx?.fillRect(0, Math.max(0, sg[0] - 1), c.width, sg[1] - sg[0] + 3);
-  };
-  if (segs.length > 1 && segs[0][0] <= edge && segs[0][1] - segs[0][0] < minLine) {
-    wipe(segs[0]);
-    segs = segs.slice(1);
-  }
-  const last = segs[segs.length - 1];
-  if (segs.length > 1 && last[1] >= c.height - 1 - edge && last[1] - last[0] < minLine) {
-    wipe(last);
-    segs = segs.slice(0, -1);
-  }
-  // compact: big blank gaps between lines shrink, blank space above/below and at the right is cut off
-  if (segs.length) {
-    const hs0 = segs.map((sg) => sg[1] - sg[0] + 1).filter((v) => v >= minLine).sort((x, y) => x - y);
-    const typ0 = hs0.length ? hs0[Math.floor(hs0.length / 2)] : minLine * 2;
-    const maxGap = Math.max(4, Math.round(typ0 * 0.45));
-    const pad = 3;
-    const bands: [number, number, number][] = []; // [srcY0, srcY1, dstY0]
-    let yy = pad;
-    segs.forEach((sg, i) => {
-      const y0 = i === 0 ? Math.max(0, sg[0] - pad) : sg[0];
-      const y1 = Math.min(c.height - 1, sg[1] + (i === segs.length - 1 ? pad : 0));
-      if (i > 0) yy += Math.min(maxGap, sg[0] - segs[i - 1][1] - 1);
-      bands.push([y0, y1, i === 0 ? 0 : yy]);
-      yy = (i === 0 ? 0 : yy) + (y1 - y0 + 1);
-    });
-    const newH = Math.max(1, yy);
-    // right edge of the ink
-    const d = ctx.getImageData(0, 0, c.width, c.height).data;
-    let maxX = 0;
-    for (let i = 0, p = 0; i < d.length; i += 4, p++) if (d[i] < 140 && p % c.width > maxX) maxX = p % c.width;
-    const newW = Math.max(numberW + 10, Math.min(c.width, maxX + 8));
-    if (newH < c.height - 2 || newW < c.width - 2) {
-      const c2 = canvasOf(newW, newH);
-      const x2 = c2.getContext("2d", { willReadFrequently: true })!;
-      x2.fillStyle = "#fff";
-      x2.fillRect(0, 0, newW, newH);
-      const map = (y: number) => {
-        for (const [a, z, t] of bands) if (y >= a && y <= z) return t + (y - a);
-        return null;
-      };
-      for (const [a, z, t] of bands) x2.drawImage(c, 0, a, newW, z - a + 1, 0, t, newW, z - a + 1);
-      if (raw) {
-        const r2 = canvasOf(newW, newH);
-        const rx2 = r2.getContext("2d", { willReadFrequently: true })!;
-        rx2.fillStyle = "#fff";
-        rx2.fillRect(0, 0, newW, newH);
-        for (const [a, z, t] of bands) rx2.drawImage(raw, 0, a, newW, z - a + 1, 0, t, newW, z - a + 1);
-        raw = r2;
-        rawCtx = rx2;
-      }
-      segs = segs.map((sg) => [map(Math.max(sg[0], bands[0][0])) ?? 0, map(sg[1]) ?? newH - 1] as [number, number]);
-      c = c2;
-      ctx = x2;
-    }
-  }
-  if (eraseNumber) {
-    const first = segs.find((sg) => sg[1] - sg[0] >= minLine) || segs[0] || [0, Math.round(c.height * 0.2)];
-    // include the tops of tall letters above the matra
-    const t0 = Math.max(0, first[0] - Math.round((first[1] - first[0]) * 0.15));
-    line = { top: t0, height: first[1] - t0 + 1 };
-    // a first line with a fraction is tall: the number goes at its middle, at normal line height
-    const hs = segs.map((sg) => sg[1] - sg[0] + 1).filter((v) => v >= minLine).sort((x, y) => x - y);
-    const pw = page.canvas.width;
-    // typical line height; merged lines (tight scans) can make the median too big, so keep it to a sane range
-    const typ = Math.min(pw * 0.02, Math.max(pw * 0.012, hs.length ? hs[Math.floor(hs.length / 2)] * 1.15 : line.height));
-    if (line.height > typ * 1.6) {
-      // the number goes on the densest text band of the tall line: its middle for a fraction,
-      // the real text when marks of the line above touch it
-      const h = Math.round(typ);
-      const d = ctx.getImageData(0, line.top, c.width, line.height).data;
-      const rows = new Array(line.height).fill(0);
-      for (let i = 0, p = 0; i < d.length; i += 4, p++) if (d[i] < 140) rows[Math.floor(p / c.width)]++;
-      let sum = 0;
-      for (let y = 0; y < h; y++) sum += rows[y];
-      let best = sum;
-      let at = 0;
-      for (let y = h; y < rows.length; y++) {
-        sum += rows[y] - rows[y - h];
-        if (sum > best) {
-          best = sum;
-          at = y - h + 1;
-        }
-      }
-      line = { top: line.top + at, height: h };
-    }
-  }
-  let opts = null;
-  let gray: GrayBuf | undefined;
-  if (findOptions) {
-    gray = grayBuf(ctx, c.width, c.height);
-    opts = detectOptions(gray, page.canvas.width);
-    if (!opts && rawCtx) {
-      const g2 = paperToWhite(grayBuf(rawCtx, c.width, c.height));
-      opts = detectOptions(g2, page.canvas.width);
-      if (opts) gray = g2;
-    }
-  }
+export function cropBox(page: PageDoc, box: Box, eraseNumber: boolean, findOptions = false): Cropped {
+  const r = cropGray(pageGray(page.canvas), box, eraseNumber, findOptions);
   return {
-    gray,
-    opts,
-    src: c.toDataURL("image/png"),
-    w: c.width,
-    h: c.height,
+    gray: r.optsGray,
+    clean: r.clean,
+    raw: r.raw,
+    opts: r.opts,
+    src: grayToDataURL(r.clean),
+    w: r.clean.w,
+    h: r.clean.h,
     pageWidth: page.canvas.width,
-    numberW,
-    lineTop: line.top,
-    lineH: line.height,
+    numberW: r.numberW,
+    lineTop: r.lineTop,
+    lineH: r.lineH,
   };
 }

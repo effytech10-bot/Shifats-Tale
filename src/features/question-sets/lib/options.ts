@@ -20,6 +20,8 @@ export interface OptionLayout {
   content: Rect[];
   /** where an option's text may start (left edge) and the space up to the next marker / crop edge */
   slots: Rect[];
+  /** how the markers were found: as ring shapes of their own, or by scanning for circles (weaker) */
+  via?: "rings" | "scan";
 }
 
 interface Comp {
@@ -208,12 +210,18 @@ function holes(lab: Int32Array, w: number, c: Comp, id: number): number {
   return count; // includes the outside region
 }
 
+/**
+ * Markers whose centres are this close (in marker heights) share a row. A marker printed beside a
+ * tall option (a fraction, a root) sits a little lower than the one beside a plain number.
+ */
+export const ROW_TOL = 0.6;
+
 const cyOf = (r: Rect) => (r[1] + r[3]) / 2;
 const cxOf = (r: Rect) => (r[0] + r[2]) / 2;
 const median = (a: number[]) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
 
 /** Choose 4 markers that sit in a row, a column, or a 2x2 grid. Returns them in reading order. */
-export function pickGrid(cands: Rect[], mixed = false): { arrangement: OptionLayout["arrangement"]; order: Rect[] } | null {
+export function pickGrid(cands: Rect[], mixed = false, g?: GrayBuf): { arrangement: OptionLayout["arrangement"]; order: Rect[] } | null {
   const c = [...cands].sort((a, b) => cyOf(b) - cyOf(a)).slice(0, 16);
   let best: { score: number; arrangement: OptionLayout["arrangement"]; order: Rect[] } | null = null;
   const n = c.length;
@@ -234,13 +242,13 @@ export function pickGrid(cands: Rect[], mixed = false): { arrangement: OptionLay
           const cx = cs.map(cxOf);
           let arrangement: OptionLayout["arrangement"] | null = null;
           let order: Rect[] = [];
-          if (Math.max(...cy) - Math.min(...cy) < 0.4 * h) {
+          if (Math.max(...cy) - Math.min(...cy) < ROW_TOL * h) {
             order = [...cs].sort((p, q) => p[0] - q[0]);
             if (order.every((r, i) => i === 0 || r[0] - order[i - 1][2] > w)) arrangement = "row";
           } else if (Math.max(...cx) - Math.min(...cx) < 0.4 * w && cy.every((v, i) => i === 0 || v - cy[i - 1] > 0.9 * h)) {
             arrangement = "col";
             order = cs;
-          } else if (Math.abs(cy[0] - cy[1]) < 0.4 * h && Math.abs(cy[2] - cy[3]) < 0.4 * h && cy[2] - cy[1] > 0.9 * h) {
+          } else if (Math.abs(cy[0] - cy[1]) < ROW_TOL * h && Math.abs(cy[2] - cy[3]) < ROW_TOL * h && cy[2] - cy[1] > 0.9 * h) {
             const r1 = [cs[0], cs[1]].sort((p, q) => p[0] - q[0]);
             const r2 = [cs[2], cs[3]].sort((p, q) => p[0] - q[0]);
             if (Math.abs(r1[0][0] - r2[0][0]) < 0.5 * w && Math.abs(r1[1][0] - r2[1][0]) < 0.5 * w && r1[1][0] - r1[0][0] > 2 * w) {
@@ -253,7 +261,7 @@ export function pickGrid(cands: Rect[], mixed = false): { arrangement: OptionLay
             const rows: Rect[][] = [];
             for (const r of cs) {
               const last = rows[rows.length - 1];
-              if (last && Math.abs(cyOf(r) - cyOf(last[0])) < 0.4 * h) last.push(r);
+              if (last && Math.abs(cyOf(r) - cyOf(last[0])) < ROW_TOL * h) last.push(r);
               else rows.push([r]);
             }
             const left = Math.min(...combo.map((r) => r[0]));
@@ -271,10 +279,35 @@ export function pickGrid(cands: Rect[], mixed = false): { arrangement: OptionLay
             }
           }
           if (!arrangement) continue;
-          const score = Math.max(...cy);
+          // markers that start their rows beat round letters inside the option texts (the Q of
+          // "P − Q − R" sits in a grid just like the a b c d before it)
+          // four rings of one size beat a mix of rings and letters that are only near that size
+          const spread = Math.max(Math.max(...ws) / Math.min(...ws), Math.max(...hs) / Math.min(...hs)) - 1;
+          const score = Math.max(...cy) - 3 * h * spread + (g && rowStartsClear(g, order) ? 1e6 : 0);
           if (!best || score > best.score) best = { score, arrangement, order };
         }
   return best && { arrangement: best.arrangement, order: best.order };
+}
+
+/** The first marker of every row has paper just to its left (no text runs into it). */
+export function rowStartsClear(g: GrayBuf, order: Rect[]): boolean {
+  const rows: Rect[][] = [];
+  for (const r of [...order].sort((a, b) => cyOf(a) - cyOf(b))) {
+    const last = rows[rows.length - 1];
+    if (last && Math.abs(cyOf(r) - cyOf(last[0])) < ROW_TOL * (r[3] - r[1])) last.push(r);
+    else rows.push([r]);
+  }
+  return rows.every((row) => {
+    const m = row.reduce((a, b) => (b[0] < a[0] ? b : a));
+    const w = m[2] - m[0];
+    const h = m[3] - m[1];
+    const x0 = Math.max(0, Math.round(m[0] - 2.5 * w));
+    const y0 = Math.max(0, Math.round(m[1] + 0.2 * h));
+    const y1 = Math.min(g.h, Math.round(m[3] - 0.2 * h));
+    let n = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < m[0] - 1; x++) if (g.data[y * g.w + x] < 140) n++;
+    return n <= Math.max(3, 0.03 * w * h);
+  });
 }
 
 /** Text area of each option: right of its marker, up to the next marker in the row (or the crop edge). */
@@ -288,12 +321,12 @@ export function optionAreas(g: GrayBuf, order: Rect[]): { slots: Rect[]; content
     const mw = m[2] - m[0];
     const mh = m[3] - m[1];
     const cy = cyOf(m);
-    const right = order.filter((o) => Math.abs(cyOf(o) - cy) < 0.4 * mh && o[0] > m[0]);
+    const right = order.filter((o) => Math.abs(cyOf(o) - cy) < ROW_TOL * mh && o[0] > m[0]);
     const x0 = Math.round(m[2] + 0.1 * mw);
     const x1 = right.length ? Math.round(Math.min(...right.map((o) => o[0])) - 0.25 * mw) : W;
     // the last option of a row may end right at the cut edge (short text like "1")
     if (x1 - x0 < (right.length ? mw : 0.3 * mw)) return null;
-    const others = rowsCy.filter((v) => Math.abs(v - cy) > 0.4 * mh);
+    const others = rowsCy.filter((v) => Math.abs(v - cy) > ROW_TOL * mh);
     const up = Math.min(1.7 * mh, ...others.filter((v) => v < cy).map((v) => (cy - v) / 2));
     const dn = Math.min(1.7 * mh, ...others.filter((v) => v > cy).map((v) => (v - cy) / 2));
     const rowInk = (y: number) => {
@@ -473,11 +506,11 @@ export function leftClear(g: GrayBuf, r: Rect): boolean {
 
 export function detectOptions(g: GrayBuf, pageW: number): OptionLayout | null {
   for (const soft of [false, true]) {
-    const pick = pickGrid(findRings(g, pageW, soft).filter((r) => leftClear(g, r)));
+    const pick = pickGrid(findRings(g, pageW, soft).filter((r) => leftClear(g, r)), false, g);
     if (!pick) continue;
     const areas = optionAreas(g, pick.order);
     if (!areas) continue;
-    return { arrangement: pick.arrangement, markers: pick.order, ...areas };
+    return { arrangement: pick.arrangement, markers: pick.order, ...areas, via: "rings" };
   }
   // second pass: markers from both thresholds together (a bold ring is found by one, a faint one by
   // the other), mixed layouts (ক খ on one line, গ and ঘ below), and one marker the ring test missed
@@ -487,12 +520,12 @@ export function detectOptions(g: GrayBuf, pageW: number): OptionLayout | null {
   for (const r of findRings(g, pageW, true)) if (!all.some((o) => overlap(o, r))) all.push(r);
   const cands = all.filter((r) => leftClear(g, r));
   const tries: { arrangement: OptionLayout["arrangement"]; order: Rect[] }[] = [];
-  const p0 = pickGrid(cands, true);
+  const p0 = pickGrid(cands, true, g);
   if (p0) tries.push(p0);
   tries.push(...completeGrid(g, cands));
   for (const pick of tries) {
     const areas = optionAreas(g, pick.order);
-    if (areas) return { arrangement: pick.arrangement, markers: pick.order, ...areas };
+    if (areas) return { arrangement: pick.arrangement, markers: pick.order, ...areas, via: "rings" };
   }
   // third pass: look for the circle shape itself. A ring broken where its print is thin, or one that
   // touches the text before it ("i ও ii(খ)"), is no clean component of its own, but it is still a
@@ -526,10 +559,10 @@ export function detectOptions(g: GrayBuf, pageW: number): OptionLayout | null {
     if (found.length < 4) continue;
     const merged = [...found];
     for (const r of cands) if (!merged.some((o) => overlap(o, r))) merged.push(r);
-    for (const pick of [pickGrid(found, true), pickGrid(merged, true)]) {
+    for (const pick of [pickGrid(found, true, g), pickGrid(merged, true, g)]) {
       if (!pick) continue;
       const areas = optionAreas(g, pick.order);
-      if (areas) return { arrangement: pick.arrangement, markers: pick.order, ...areas };
+      if (areas) return { arrangement: pick.arrangement, markers: pick.order, ...areas, via: "scan" };
     }
   }
   return null;
@@ -661,7 +694,7 @@ function completeGrid(g: GrayBuf, cands: Rect[]): { arrangement: OptionLayout["a
         const cxs = byY.map(cxOf);
         const y0 = median(tri.map((r) => r[1]));
         const x0 = median(tri.map((r) => r[0]));
-        if (Math.max(...cys) - Math.min(...cys) < 0.4 * h) {
+        if (Math.max(...cys) - Math.min(...cys) < ROW_TOL * h) {
           // three in a row: the fourth at either end, or in a double gap
           const gx = [byX[1][0] - byX[0][0], byX[2][0] - byX[1][0]];
           const s = Math.min(...gx);
@@ -682,7 +715,7 @@ function completeGrid(g: GrayBuf, cands: Rect[]): { arrangement: OptionLayout["a
             [0, 1, 2],
             [1, 2, 0],
           ]) {
-            if (Math.abs(cys[p] - cys[q]) >= 0.4 * h || Math.abs(cys[r] - cys[p]) < 0.9 * h) continue;
+            if (Math.abs(cys[p] - cys[q]) >= ROW_TOL * h || Math.abs(cys[r] - cys[p]) < 0.9 * h) continue;
             const pair = [byY[p], byY[q]].sort((m, n) => m[0] - n[0]);
             const lone = byY[r];
             if (pair[1][0] - pair[0][0] < 2 * w) continue;

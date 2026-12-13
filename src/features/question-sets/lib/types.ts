@@ -19,6 +19,8 @@ export interface Box {
   /** for a stimulus: bottom of its instruction line ("নিচের তথ্যের আলোকে ... উত্তর দাও"), page px. That part is replaced by our own text. */
   headY?: number | null;
   col: number;
+  /** for a question on a paper with solutions: the answer its "উত্তর:" line gives */
+  answer?: Answer;
 }
 
 export interface PageDoc {

@@ -3,7 +3,7 @@
 import React, { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, FileText, Loader2, Printer, Save, Users } from "lucide-react";
+import { AlertTriangle, FileText, Loader2, Pencil, Printer, Save, Users } from "lucide-react";
 import toast from "react-hot-toast";
 import { saveCqStripConfigAction } from "@/app/actions/omr";
 import type { RollOption } from "./omr-setup-form";
@@ -175,6 +175,12 @@ export function CqStripForm({
               className="inline-flex items-center gap-2 rounded-xl border border-border px-4 py-2.5 text-sm font-bold text-primary hover:bg-bg-soft"
             >
               <FileText className="h-4 w-4" /> Print blank
+            </Link>
+            <Link
+              href={`/teacher/exams/${examId}/omr/cq-sticker`}
+              className="inline-flex items-center gap-2 rounded-xl border border-border px-4 py-2.5 text-sm font-bold text-primary hover:bg-bg-soft"
+            >
+              <Pencil className="h-4 w-4" /> Print handwritten stickers
             </Link>
           </>
         )}

@@ -168,6 +168,9 @@ const styles = StyleSheet.create({
   colMarks: { width: "10%" },
   colPct: { width: "10%" },
   colGrade: { width: "10%" },
+  // When MCQ and CQ are shown the name gives up room for them
+  colNameNarrow: { width: "18%" },
+  colPart: { width: "6%" },
   // Status Badges inside cell
   badgePassed: {
     color: "#059669",
@@ -230,6 +233,7 @@ interface Props {
 
 export const ExamResultDocument: React.FC<Props> = ({ data }) => {
   const { exam, branding, summary, results, generatedAt } = data;
+  const showParts = results.some((r) => r.mcqMarks !== null || r.cqMarks !== null);
   const logoPath = path.join(process.cwd(), "public/images/alternate_logo.png");
 
   return (
@@ -304,10 +308,12 @@ export const ExamResultDocument: React.FC<Props> = ({ data }) => {
           <View style={styles.tableHeader} fixed>
             <Text style={[styles.th, styles.colSl]}>SL</Text>
             <Text style={[styles.th, styles.colRank]}>Rank</Text>
-            <Text style={[styles.th, styles.colName]}>Student Name</Text>
+            <Text style={[styles.th, styles.colName, showParts ? styles.colNameNarrow : {}]}>Student Name</Text>
             <Text style={[styles.th, styles.colId]}>Student ID</Text>
             <Text style={[styles.th, styles.colAtt]}>Attendance</Text>
-            <Text style={[styles.th, styles.colMarks]}>Marks</Text>
+            {showParts && <Text style={[styles.th, styles.colPart]}>MCQ</Text>}
+            {showParts && <Text style={[styles.th, styles.colPart]}>CQ</Text>}
+            <Text style={[styles.th, styles.colMarks]}>{showParts ? "Total" : "Marks"}</Text>
             <Text style={[styles.th, styles.colPct]}>Score %</Text>
             <Text style={[styles.th, styles.colGrade]}>Grade</Text>
           </View>
@@ -324,7 +330,7 @@ export const ExamResultDocument: React.FC<Props> = ({ data }) => {
                 <Text style={[styles.td, styles.colRank, { fontWeight: "bold", color: "#010E62" }]}>
                   {row.rank}
                 </Text>
-                <Text style={[styles.td, styles.colName, { fontWeight: "bold" }]}>
+                <Text style={[styles.td, styles.colName, showParts ? styles.colNameNarrow : {}, { fontWeight: "bold" }]}>
                   {row.studentName}
                 </Text>
                 <Text style={[styles.td, styles.colId, { color: "#4B5563" }]}>
@@ -339,6 +345,8 @@ export const ExamResultDocument: React.FC<Props> = ({ data }) => {
                 >
                   {row.attendance}
                 </Text>
+                {showParts && <Text style={[styles.td, styles.colPart]}>{row.mcqMarks !== null ? row.mcqMarks : "-"}</Text>}
+                {showParts && <Text style={[styles.td, styles.colPart]}>{row.cqMarks !== null ? row.cqMarks : "-"}</Text>}
                 <Text style={[styles.td, styles.colMarks, { fontWeight: "bold" }]}>
                   {row.marks !== null ? row.marks : "-"}
                 </Text>

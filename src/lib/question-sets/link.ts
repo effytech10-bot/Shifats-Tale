@@ -31,11 +31,21 @@ export const linkPaperSchema = z
     negativeMarks: z.number().min(0).max(100),
     /** the bank questions on the paper, so the generator can show which were used lately */
     questionIds: z.array(z.string().regex(UUID_RE)).max(MAX_QUESTIONS).default([]),
+    /**
+     * One array per set, in printed order: the bank question behind each
+     * number, or null for one that isn't from the bank. Sets shuffle the
+     * questions, so result pages need this to tell which question a student
+     * got right on their own set.
+     */
+    setQuestionIds: z.array(z.array(z.string().regex(UUID_RE).nullable()).max(MAX_QUESTIONS)).max(4).default([]),
   })
   .superRefine((v, ctx) => {
     const n = v.answerKeys[0]?.length ?? 0;
     if (v.answerKeys.some((k) => k.length !== n)) {
       ctx.addIssue({ code: "custom", path: ["answerKeys"], message: "সব সেটে প্রশ্নের সংখ্যা সমান হতে হবে।" });
+    }
+    if (v.setQuestionIds.length && (v.setQuestionIds.length !== v.answerKeys.length || v.setQuestionIds.some((ids) => ids.length !== n))) {
+      ctx.addIssue({ code: "custom", path: ["setQuestionIds"], message: "প্রশ্নের তালিকা আর উত্তরমালা মিলছে না।" });
     }
     if (v.answerKeys.every((k) => k.every((a) => a === ""))) {
       ctx.addIssue({ code: "custom", path: ["answerKeys"], message: "আগে উত্তর দিন: কোনো প্রশ্নের উত্তর দেওয়া নেই।" });

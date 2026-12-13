@@ -13,6 +13,9 @@ export interface ResultRow {
   studentCode: string;
   attendance: "PRESENT" | "ABSENT";
   marks: number | null;
+  /** the MCQ and CQ parts of the marks, when the teacher or a scan recorded them */
+  mcqMarks: number | null;
+  cqMarks: number | null;
   percentage: string;
   grade: string;
   status: "PASSED" | "FAILED" | "ABSENT";
@@ -132,6 +135,9 @@ export async function getExamResultDocumentData(
   const totalMarks = Number(exam.total_marks) || 100;
   const passMarks = exam.pass_marks ? Number(exam.pass_marks) : Math.round(totalMarks * 0.4);
 
+  const part = (v: unknown): number | null =>
+    v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v);
+
   // Build rows before ranking sorting
   const rowsBeforeRanking: Array<{
     studentId: string;
@@ -139,6 +145,8 @@ export async function getExamResultDocumentData(
     studentCode: string;
     attendance: "PRESENT" | "ABSENT";
     marks: number | null;
+    mcqMarks: number | null;
+    cqMarks: number | null;
     percentageNum: number;
     grade: string;
     status: "PASSED" | "FAILED" | "ABSENT";
@@ -151,6 +159,8 @@ export async function getExamResultDocumentData(
         studentCode: st.studentCode,
         attendance: "ABSENT",
         marks: null,
+        mcqMarks: null,
+        cqMarks: null,
         percentageNum: 0,
         grade: "N/A",
         status: "ABSENT",
@@ -168,6 +178,8 @@ export async function getExamResultDocumentData(
       studentCode: st.studentCode,
       attendance: "PRESENT",
       marks: marksObtained,
+      mcqMarks: part(res.mcq_marks),
+      cqMarks: part(res.cq_marks),
       percentageNum: pct,
       grade,
       status,
@@ -229,6 +241,8 @@ export async function getExamResultDocumentData(
       studentCode: row.studentCode,
       attendance: row.attendance,
       marks: row.marks,
+      mcqMarks: row.mcqMarks,
+      cqMarks: row.cqMarks,
       percentage: row.attendance === "PRESENT" ? `${row.percentageNum.toFixed(1)}%` : "-",
       grade: row.grade,
       status: row.status,

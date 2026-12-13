@@ -298,6 +298,8 @@ function LinkExamCard({
           .flatMap((it) => it.questions.map((x) => x.id))
           .filter(isBankId)
           .slice(0, 100),
+        // which bank question each printed number is, set by set, for the result pages
+        setQuestionIds: sets.map((s) => s.order.flatMap((o) => o.questionIds).map((id) => (isBankId(id) ? id : null))),
       });
       if (!r.success) throw new Error(r.message);
       // keep the printed paper online too, so it can be downloaded again later

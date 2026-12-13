@@ -86,6 +86,13 @@ export interface ExamConfig {
   stimulusText: string;
   /** students mark answers on the paper: corner squares, roll boxes and a code strip are printed (one page per set) */
   scannable: boolean;
+  /** shuffle the order of questions in every set but an original first one (default true) */
+  shuffleQuestions?: boolean;
+  /** marks for each right answer, and marks taken off for each wrong one */
+  marksPerQuestion?: number;
+  negativeMarks?: number;
+  /** a line printed under the header of the first page (empty = none) */
+  instruction?: string;
 }
 
 export interface GeneratedSet {
@@ -95,4 +102,7 @@ export interface GeneratedSet {
   order: { itemId: string; questionIds: string[] }[];
   /** where every bubble was printed (scannable papers on one page only) */
   scan?: PaperLayout | null;
+  /** the text size the layout settled on (percent) and the columns it used */
+  sizePct?: number;
+  columns?: number;
 }

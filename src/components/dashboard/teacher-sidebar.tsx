@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/lib/supabase/client";
 import { 
@@ -61,7 +61,7 @@ export const teacherNavItems: NavItem[] = [
   { label: "Study Materials", href: "/teacher/materials", icon: FileText },
   { label: "Exams & Grading", href: "/teacher/exams", icon: GraduationCap },
   { label: "Question Bank", href: "/teacher/question-sets?tab=bank", icon: Library },
-  { label: "Question Set Generator", href: "/teacher/question-sets", icon: FileQuestion },
+  { label: "Question Set Generator", href: "/teacher/question-sets?tab=generate", icon: FileQuestion },
   { label: "OMR Scanner", href: "/teacher/omr", icon: ScanLine },
   { label: "Security & Audit Logs", href: "/teacher/audit-logs", icon: ShieldAlert },
   { label: "Notifications", href: "/teacher/notifications", icon: Bell },
@@ -187,6 +187,7 @@ export const websiteAdminNavItems: NavItem[] = [
 
 export function TeacherSidebar({ className, onLinkClick, adminMode = "coaching" }: SidebarProps) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [unreadCount, setUnreadCount] = useState(0);
   const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>({});
 
@@ -307,9 +308,14 @@ export function TeacherSidebar({ className, onLinkClick, adminMode = "coaching" 
             );
           }
 
+          const [hrefPath, hrefQuery] = (item.href || "").split("?");
+          const hrefTab = hrefQuery ? new URLSearchParams(hrefQuery).get("tab") : null;
+          // links that open one tab of a page (?tab=...) are active only on that tab
           const isActive = item.href === "/teacher"
             ? pathname === "/teacher"
-            : (item.href && (pathname === item.href || pathname.startsWith(item.href + "/")));
+            : hrefTab
+              ? pathname === hrefPath && searchParams.get("tab") === hrefTab
+              : (item.href && (pathname === item.href || pathname.startsWith(item.href + "/")));
 
           return (
             <Link

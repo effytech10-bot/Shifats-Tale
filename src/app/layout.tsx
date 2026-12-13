@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Outfit, Inter } from "next/font/google";
+import { Outfit, Inter, Hind_Siliguri } from "next/font/google";
 import "./globals.css";
 import { getGlobalSettings } from "@/features/website-cms/actions/global-settings";
 import { SiteSettingsProvider } from "@/lib/providers/SiteSettingsProvider";
@@ -14,6 +14,14 @@ const outfit = Outfit({
 const inter = Inter({
   variable: "--font-inter",
   subsets: ["latin"],
+});
+
+// Bengali screens (the question set generator first) use this through the font-bengali utility
+const hindSiliguri = Hind_Siliguri({
+  variable: "--font-hind-siliguri",
+  subsets: ["bengali", "latin"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
 });
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -57,7 +65,7 @@ export default async function RootLayout({
   return (
     <html
       lang="en"
-      className={`${outfit.variable} ${inter.variable} h-full scroll-smooth antialiased`}
+      className={`${outfit.variable} ${inter.variable} ${hindSiliguri.variable} h-full scroll-smooth antialiased`}
       data-scroll-behavior="smooth"
       suppressHydrationWarning
     >

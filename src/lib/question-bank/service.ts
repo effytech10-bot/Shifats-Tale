@@ -4,6 +4,7 @@
  * Every caller has already checked that the user is an active teacher.
  */
 import { randomUUID } from "node:crypto";
+import { z } from "zod";
 import {
   PAGE_SIZE,
   TAXONOMY_PARENT_COLUMN,
@@ -26,7 +27,9 @@ import {
   saveItemsSchema,
   sortNodes,
   taxonomyNodeSchema,
+  qbId,
   type BankCard,
+  type BankQuestion,
   type BankStimulus,
   type BulkPatchInput,
   type ManualQuestionInput,
@@ -293,7 +296,11 @@ export async function listQuestions(
   const rows: any[] = data ?? [];
   const hasMore = rows.length > PAGE_SIZE;
   const questions = rows.slice(0, PAGE_SIZE).map(questionFromRow);
+  return { cards: await cardsFor(db, questions), hasMore, page: f.page };
+}
 
+/** Questions on cards, with their passages and the names of the papers they came from. */
+async function cardsFor(db: Db, questions: BankQuestion[]): Promise<BankCard[]> {
   const stimulusIds = Array.from(new Set(questions.map((x) => x.stimulusId).filter(Boolean))) as string[];
   const uploadIds = Array.from(new Set(questions.map((x) => x.uploadId).filter(Boolean))) as string[];
   const [stim, ups] = await Promise.all([
@@ -304,7 +311,106 @@ export async function listQuestions(
     (stim.data ?? []).map((s: any) => [s.id, { id: s.id, parts: readParts(s.parts), bodyText: s.body_text ?? "" }])
   );
   const names = new Map<string, string>((ups.data ?? []).map((u: any) => [u.id, u.source_name]));
-  return { cards: groupIntoCards(questions, stimuli, names), hasMore, page: f.page };
+  return groupIntoCards(questions, stimuli, names);
+}
+
+// ---------------------------------------------------------------------------
+// The question set generator
+// ---------------------------------------------------------------------------
+
+export const MAX_GENERATOR_IDS = 300;
+const uuidList = z.array(qbId).max(MAX_GENERATOR_IDS);
+
+/**
+ * These questions on cards, in the order given (a passage's questions stay together, where its
+ * first question is). Questions that are gone are left out.
+ */
+export async function getQuestionsByIds(db: Db, idsInput: unknown): Promise<BankCard[]> {
+  const parsed = uuidList.safeParse(idsInput);
+  if (!parsed.success) throw new BankError("প্রশ্নের তালিকা ঠিক নেই।");
+  const ids = Array.from(new Set(parsed.data));
+  if (!ids.length) return [];
+  const { data, error } = await db.from("qb_questions").select(QUESTION_COLUMNS).in("id", ids);
+  if (error) dbFail("প্রশ্ন আনা যায়নি", error);
+  const byId = new Map<string, BankQuestion>((data ?? []).map((r: any) => [r.id, questionFromRow(r)]));
+  const questions = ids.map((id) => byId.get(id)).filter(Boolean) as BankQuestion[];
+  return cardsFor(db, questions);
+}
+
+const poolSchema = z.object({ classId: qbId.nullable().default(null), subjectId: qbId });
+
+/** A ready question that can go on a printed paper, as the rule picker sees it. */
+export interface PoolQuestion {
+  id: string;
+  chapterId: string | null;
+  difficulty: "EASY" | "MEDIUM" | "HARD" | null;
+  stimulusId: string | null;
+}
+
+export const MAX_POOL = 3000;
+
+/** Every "ready" multiple-choice question of a subject that has a picture to print. */
+export async function generatorPool(db: Db, input: unknown): Promise<PoolQuestion[]> {
+  const parsed = poolSchema.safeParse(input);
+  if (!parsed.success) throw new BankError(firstIssue(parsed.error));
+  const { classId, subjectId } = parsed.data;
+  let q = db
+    .from("qb_questions")
+    .select("id, chapter_id, difficulty, stimulus_id, parts, qtype")
+    .eq("subject_id", subjectId)
+    .eq("status", "READY")
+    .neq("qtype", "CQ");
+  if (classId) q = q.eq("class_id", classId);
+  const { data, error } = await q.order("created_at", { ascending: true }).limit(MAX_POOL);
+  if (error) dbFail("প্রশ্ন আনা যায়নি", error);
+  return (data ?? [])
+    .filter((r: any) => readParts(r.parts).length > 0)
+    .map((r: any) => ({
+      id: r.id,
+      chapterId: r.chapter_id ?? null,
+      difficulty: ["EASY", "MEDIUM", "HARD"].includes(r.difficulty) ? r.difficulty : null,
+      stimulusId: r.stimulus_id ?? null,
+    }));
+}
+
+/** Where a question was used lately: the newest exam paper it was on. */
+export interface RecentUse {
+  examName: string;
+  examDate: string | null;
+}
+
+export const RECENT_DAYS = 30;
+
+/**
+ * Questions on exam papers joined in the last 30 days, with the newest exam each was on.
+ * `supported` is false until the question_ids column is in the database.
+ */
+export async function recentQuestionUse(db: Db, now: Date): Promise<{ supported: boolean; uses: Record<string, RecentUse> }> {
+  const since = new Date(now.getTime() - RECENT_DAYS * 24 * 3600 * 1000).toISOString();
+  const { data, error } = await db
+    .from("question_set_papers")
+    .select("exam_id, question_ids, updated_at")
+    .gt("updated_at", since)
+    .order("updated_at", { ascending: false })
+    .limit(200);
+  if (error) {
+    if (error.code === "42703" || error.code === "PGRST204" || error.code === "42P01") return { supported: false, uses: {} };
+    dbFail("আগের পরীক্ষার প্রশ্ন দেখা যায়নি", error);
+  }
+  const rows: any[] = data ?? [];
+  const examIds = Array.from(new Set(rows.map((r) => r.exam_id)));
+  const exams = new Map<string, { name: string; date: string | null }>();
+  if (examIds.length) {
+    const { data: ex } = await db.from("exams").select("id, name, exam_date").in("id", examIds);
+    for (const e of ex ?? []) exams.set(e.id, { name: e.name ?? "", date: e.exam_date ?? null });
+  }
+  const uses: Record<string, RecentUse> = {};
+  for (const r of rows) {
+    const e = exams.get(r.exam_id);
+    for (const id of Array.isArray(r.question_ids) ? r.question_ids : [])
+      if (!uses[id]) uses[id] = { examName: e?.name || "একটা পরীক্ষা", examDate: e?.date ?? null };
+  }
+  return { supported: true, uses };
 }
 
 /** The latest uploads, for the "from this paper" filter. */

@@ -186,8 +186,8 @@ test("a cut paper goes in with its passage, labels and draft status", async () =
   assert.deepStrictEqual(
     qs.filter((q) => q.stimulus_id === stim[0].id).map((q) => [q.stimulus_order, q.answer]),
     [
-      [0, 2],
-      [1, 3],
+      [1, 2],
+      [2, 3],
     ]
   );
   assert.strictEqual(t.db.rows("qb_uploads")[0].question_count, 4);

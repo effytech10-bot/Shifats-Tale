@@ -1,7 +1,8 @@
 "use client";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { FileUp, Loader2, Scissors, Trash2, Combine, SplitSquareVertical, PlusSquare, RefreshCw, ArrowRight, MousePointer2 } from "lucide-react";
-import { BoxEditor, type BoxLabel } from "./BoxEditor";
+import { AlertTriangle, ArrowRight, CheckCircle2, Combine, FileUp, Loader2, MousePointer2, PlusSquare, RefreshCw, Scissors, SplitSquareVertical, Trash2, type LucideIcon } from "lucide-react";
+import { BOX_COLORS, BoxEditor, type BoxLabel } from "./BoxEditor";
+import { Btn, Card, ConfirmDialog, Field, Notice, Pill, Segmented, SelectField, StatusChip, Tabs, cx, inputCls } from "./ui";
 import { autoHeadY, detectOnCanvas, loadFileAsCanvases, newId, orderBoxes, straighten } from "../lib/image";
 import type { Box, PageDoc } from "../lib/types";
 import { toBn } from "../lib/layout";
@@ -40,6 +41,7 @@ export function ExtractView({ pages, setPages, meta, setMeta, taxonomy, reloadTa
   const [drawMode, setDrawMode] = useState(false);
   const [expected, setExpected] = useState<string>("");
   const [dragOver, setDragOver] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
 
   const page = pages[active];
 
@@ -150,6 +152,8 @@ export function ExtractView({ pages, setPages, meta, setMeta, taxonomy, reloadTa
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
+      // a dialog is open over the page
+      if (document.querySelector("[data-modal]")) return;
       if ((e.key === "Delete" || e.key === "Backspace") && sel) {
         e.preventDefault();
         deleteSel();
@@ -166,9 +170,13 @@ export function ExtractView({ pages, setPages, meta, setMeta, taxonomy, reloadTa
   const expN = Number(expected) || 0;
   const mismatch = expN > 0 && expN !== counts.q;
 
+  const toolbarNote = mismatch
+    ? `পাওয়া গেছে ${toBn(counts.q)}টা প্রশ্ন, তুমি বলেছ ${toBn(expN)}টা`
+    : `পাওয়া গেছে ${toBn(counts.q)}টা প্রশ্ন, ${toBn(counts.st)}টা উদ্দীপক`;
+
   return (
-    <div className="space-y-5">
-      <div className="grid gap-4 lg:grid-cols-[1fr_1.3fr]">
+    <div className="space-y-5 font-bengali">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
         <label
           onDragOver={(e) => {
             e.preventDefault();
@@ -180,16 +188,25 @@ export function ExtractView({ pages, setPages, meta, setMeta, taxonomy, reloadTa
             setDragOver(false);
             if (e.dataTransfer.files?.length) handleFiles(e.dataTransfer.files);
           }}
-          className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-6 text-center transition ${dragOver ? "border-primary bg-primary/5" : "border-border bg-white hover:border-primary/60"}`}
+          className={cx(
+            "flex min-h-56 cursor-pointer flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed p-6 text-center transition-colors duration-150 ease-out focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary",
+            dragOver ? "border-primary bg-primary-tint" : "border-line-strong bg-card hover:border-primary hover:bg-primary-tint",
+            busy && "cursor-wait"
+          )}
         >
-          {busy ? <Loader2 className="h-8 w-8 animate-spin text-primary" /> : <FileUp className="h-8 w-8 text-primary" />}
-          <span className="font-bold text-text">{busy || "প্রশ্নপত্রের JPG, PNG বা PDF এখানে টেনে আনো"}</span>
-          <span className="text-xs text-muted">অথবা ক্লিক করে বেছে নাও · একসাথে কয়েকটা পেজ দেওয়া যাবে</span>
+          <span className={cx("grid h-16 w-16 place-items-center rounded-full bg-primary-soft text-primary", busy && "qs-pulse")}>
+            {busy ? <Loader2 className="h-8 w-8 animate-spin" aria-hidden /> : <FileUp className="h-8 w-8" aria-hidden />}
+          </span>
+          <span className="text-lg font-bold text-text" aria-live="polite">
+            {busy || (pages.length ? "আরও পেজ যোগ করো" : "প্রশ্নপত্রের ছবি বা PDF দাও")}
+          </span>
+          <span className="max-w-sm text-[15px] text-muted">এখানে টেনে আনো, বা চেপে বেছে নাও। JPG, PNG বা PDF, একসাথে কয়েকটা পেজ দেওয়া যাবে।</span>
+          {pages.length > 0 && !busy && <Pill tone="success">{toBn(pages.length)}টা পেজ নেওয়া হয়েছে</Pill>}
           <input
             type="file"
             accept="image/*,application/pdf,.pdf"
             multiple
-            className="hidden"
+            className="sr-only"
             disabled={!!busy}
             onChange={(e) => {
               if (e.target.files) handleFiles(e.target.files);
@@ -197,98 +214,92 @@ export function ExtractView({ pages, setPages, meta, setMeta, taxonomy, reloadTa
             }}
           />
         </label>
-        <div className="space-y-3 rounded-2xl border border-border bg-white p-4">
-          <Field label="প্রশ্নের উৎস/নাম" value={meta.source} onChange={(v) => setMeta((m) => ({ ...m, source: v }))} placeholder="যেমন: অধ্যায় ২ মডেল টেস্ট" />
-          <p className="text-xs font-bold text-text">প্রশ্নগুলো ব্যাংকের কোথায় যাবে</p>
-          <PlacementPicker taxonomy={taxonomy} value={meta.placement} onChange={(placement) => setMeta((m) => ({ ...m, placement }))} onAdded={reloadTaxonomy} />
-          <div className="grid gap-1 text-xs font-bold text-muted">
-            <span>প্রশ্নের ধরন</span>
-            <div className="flex gap-1.5">
-              {(["MCQ", "MCQ_MULTI"] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  aria-pressed={meta.qtype === t}
-                  onClick={() => setMeta((m) => ({ ...m, qtype: t }))}
-                  className={`rounded-full border px-3 py-1 text-xs font-bold ${meta.qtype === t ? "border-primary bg-primary text-white" : "border-border bg-white text-text"}`}
-                >
-                  {t === "MCQ" ? "সাধারণ MCQ" : "বহুপদী সমাপ্তিসূচক"}
-                </button>
-              ))}
-            </div>
+        <Card className="space-y-5 p-4 sm:p-5">
+          <Field label="প্রশ্নের উৎস বা নাম">
+            {(id) => (
+              <input id={id} value={meta.source} onChange={(e) => setMeta((m) => ({ ...m, source: e.target.value }))} placeholder="যেমন: অধ্যায় ২ মডেল টেস্ট" className={inputCls} />
+            )}
+          </Field>
+          <div className="grid gap-2">
+            <span className="text-[15px] font-semibold text-text">প্রশ্নগুলো ব্যাংকের কোথায় যাবে</span>
+            <PlacementPicker taxonomy={taxonomy} value={meta.placement} onChange={(placement) => setMeta((m) => ({ ...m, placement }))} onAdded={reloadTaxonomy} />
           </div>
-          <div className="grid gap-1 text-xs font-bold text-muted">
-            <span>কঠিনতা (সব প্রশ্নে বসবে, পরে আলাদা করে বদলানো যাবে)</span>
+          <div className="grid gap-2">
+            <span className="text-[15px] font-semibold text-text">প্রশ্নের ধরন</span>
+            <Segmented
+              label="প্রশ্নের ধরন"
+              value={meta.qtype}
+              options={[
+                { value: "MCQ", label: "সাধারণ MCQ" },
+                { value: "MCQ_MULTI", label: "বহুপদী সমাপ্তিসূচক" },
+              ]}
+              onChange={(qtype) => setMeta((m) => ({ ...m, qtype }))}
+            />
+          </div>
+          <div className="grid gap-2">
+            <span className="text-[15px] font-semibold text-text">কঠিনতা</span>
+            <span className="-mt-1 text-sm text-muted">সব প্রশ্নে বসবে, পরে আলাদা করে বদলানো যাবে।</span>
             <DifficultyPicker value={meta.difficulty} onChange={(difficulty) => setMeta((m) => ({ ...m, difficulty }))} />
           </div>
-          <div className="grid gap-1 text-xs font-bold text-muted">
-            <span>ট্যাগ</span>
+          <div className="grid gap-2">
+            <span className="text-[15px] font-semibold text-text">ট্যাগ</span>
             <TagsPicker value={meta.tags} onChange={(tags) => setMeta((m) => ({ ...m, tags }))} />
           </div>
-        </div>
+        </Card>
       </div>
-      {error && <p className="rounded-xl bg-red-50 px-4 py-2 text-sm font-semibold text-red-700">{error}</p>}
+      {error && (
+        <Notice tone="danger" icon={AlertTriangle}>
+          {error}
+        </Notice>
+      )}
 
       {pages.length > 0 && (
         <>
-          <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-white p-3">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-bold text-text">মোট প্রশ্ন কয়টা?</span>
-              <input
-                type="number"
-                min={1}
-                value={expected}
-                onChange={(e) => setExpected(e.target.value)}
-                className="w-20 rounded-lg border border-border px-2 py-1.5 text-sm"
-                placeholder="২৫"
-              />
-              <button onClick={redetect} disabled={!!busy} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-sm font-semibold hover:bg-bg-soft">
-                <RefreshCw className="h-4 w-4" /> এই পেজে আবার খোঁজো
-              </button>
-            </div>
-            <div className={`rounded-lg px-3 py-1.5 text-sm font-bold ${mismatch ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700"}`}>
-              পাওয়া গেছে: {toBn(counts.q)}টা প্রশ্ন, {toBn(counts.st)}টা উদ্দীপক
-              {mismatch && ` · তুমি বলেছ ${toBn(expN)}টা`}
+          <Card className="space-y-3 p-3 sm:p-4">
+            <div className="flex flex-wrap items-end gap-3">
+              <Field label="মোট প্রশ্ন কয়টা?">
+                {(id) => (
+                  <input id={id} type="number" inputMode="numeric" min={1} value={expected} onChange={(e) => setExpected(e.target.value)} className={cx(inputCls, "w-28")} placeholder="২৫" />
+                )}
+              </Field>
+              <Btn icon={RefreshCw} onClick={redetect} disabled={!!busy}>
+                এই পেজে আবার খোঁজো
+              </Btn>
+              <StatusChip tone={mismatch ? "danger" : "success"} icon={mismatch ? AlertTriangle : CheckCircle2}>
+                {toolbarNote}
+              </StatusChip>
             </div>
             {page && page.boxes.length === 0 && (
-              <div className="rounded-lg bg-amber-50 px-3 py-1.5 text-sm font-bold text-amber-800">
-                এই পেজে কোনো প্রশ্ন পাওয়া যায়নি। দরকার হলে &quot;নতুন বক্স আঁকো&quot; দিয়ে নিজে দাগাও।
-              </div>
+              <Notice tone="warning" icon={AlertTriangle}>
+                এই পেজে কোনো প্রশ্ন পাওয়া যায়নি। দরকার হলে &ldquo;নতুন বক্স আঁকো&rdquo; চেপে নিজে দাগাও।
+              </Notice>
             )}
-            <div className="ml-auto flex items-center gap-2">
-              <button
-                onClick={() => setDrawMode((d) => !d)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold ${drawMode ? "bg-primary text-white" : "border border-border hover:bg-bg-soft"}`}
-              >
-                {drawMode ? <MousePointer2 className="h-4 w-4" /> : <PlusSquare className="h-4 w-4" />}
+            <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+              <Btn variant={drawMode ? "primary" : "secondary"} icon={drawMode ? MousePointer2 : PlusSquare} aria-pressed={drawMode} onClick={() => setDrawMode((d) => !d)}>
                 {drawMode ? "আঁকা শেষ" : "নতুন বক্স আঁকো"}
-              </button>
-              <button onClick={onCrop} disabled={!counts.q} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-1.5 text-sm font-bold text-white disabled:opacity-50">
-                <Scissors className="h-4 w-4" /> কাটো ও উত্তর দাও <ArrowRight className="h-4 w-4" />
-              </button>
+              </Btn>
+              <Btn variant="primary" icon={Scissors} onClick={onCrop} disabled={!counts.q} className="ml-auto">
+                কাটো ও উত্তর দাও
+                <ArrowRight className="h-5 w-5" aria-hidden />
+              </Btn>
             </div>
-          </div>
+          </Card>
 
           {pages.length > 1 && (
-            <div className="flex flex-wrap gap-2">
-              {pages.map((p, i) => (
-                <button
-                  key={p.id}
-                  onClick={() => {
-                    setActive(i);
-                    setSelected(null);
-                  }}
-                  className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${i === active ? "bg-primary text-white" : "border border-border bg-white"}`}
-                >
-                  পেজ {toBn(i + 1)}
-                </button>
-              ))}
-            </div>
+            <Tabs
+              label="পেজ"
+              value={page?.id ?? ""}
+              tabs={pages.map((p, i) => ({ id: p.id, label: `পেজ ${toBn(i + 1)}`, badge: toBn(p.boxes.length) }))}
+              onChange={(id) => {
+                setActive(Math.max(0, pages.findIndex((p) => p.id === id)));
+                setSelected(null);
+              }}
+            />
           )}
 
           {page && (
-            <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
-              <div className="overflow-hidden rounded-2xl border border-border bg-white p-2">
+            <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+              <div className="overflow-hidden rounded-2xl border border-line bg-card p-2 shadow-card">
                 <BoxEditor
                   page={page}
                   labels={labels}
@@ -300,99 +311,116 @@ export function ExtractView({ pages, setPages, meta, setMeta, taxonomy, reloadTa
                 />
               </div>
               <aside className="space-y-3 xl:sticky xl:top-4 xl:self-start">
-                <div className="rounded-2xl border border-border bg-white p-4">
+                <Card className="p-4">
                   {sel ? (
-                    <div className="space-y-3">
-                      <p className="text-sm font-bold text-text">বাছাই করা বক্স: {labels[sel.id]?.text}</p>
-                      <div className="grid gap-1.5">
-                        {(Object.keys(TYPE_LABEL) as Box["type"][]).map((t) => (
-                          <button
-                            key={t}
-                            onClick={() => patchSel((b) => ({ ...b, type: t, headY: t === "stimulus" ? (b.headY ?? autoHeadY(page, b)) : b.headY }))}
-                            className={`rounded-lg px-3 py-1.5 text-left text-sm font-semibold ${sel.type === t ? "bg-primary text-white" : "border border-border hover:bg-bg-soft"}`}
-                          >
-                            {TYPE_LABEL[t]}
-                          </button>
-                        ))}
+                    <div className="space-y-4">
+                      <p className="text-base font-bold text-text">বাছাই করা বক্স: {labels[sel.id]?.text}</p>
+                      <div role="radiogroup" aria-label="বক্সের ধরন" className="grid gap-2">
+                        {(Object.keys(TYPE_LABEL) as Box["type"][]).map((t) => {
+                          const on = sel.type === t;
+                          return (
+                            <button
+                              key={t}
+                              type="button"
+                              role="radio"
+                              aria-checked={on}
+                              onClick={() => patchSel((b) => ({ ...b, type: t, headY: t === "stimulus" ? (b.headY ?? autoHeadY(page, b)) : b.headY }))}
+                              className={cx(
+                                "flex min-h-12 items-center gap-3 rounded-xl border px-3 text-left text-base font-medium transition-colors duration-150 ease-out sm:min-h-10",
+                                on ? "border-primary bg-primary-soft text-primary" : "border-line-strong text-text hover:bg-sunken"
+                              )}
+                            >
+                              <span className="h-3 w-3 shrink-0 rounded-sm" style={{ backgroundColor: BOX_COLORS[t] }} aria-hidden />
+                              {TYPE_LABEL[t]}
+                            </button>
+                          );
+                        })}
                       </div>
                       {sel.type === "stimulus" && (
-                        <label className="flex items-center justify-between gap-2 text-sm font-semibold">
-                          এই উদ্দীপকের প্রশ্ন কয়টা?
-                          <select value={sel.groupSize} onChange={(e) => patchSel((b) => ({ ...b, groupSize: Number(e.target.value) }))} className="rounded-lg border border-border px-2 py-1">
-                            {[1, 2, 3, 4, 5].map((n) => (
-                              <option key={n} value={n}>
-                                {toBn(n)}টা
-                              </option>
-                            ))}
-                          </select>
-                        </label>
+                        <SelectField
+                          label="এই উদ্দীপকের প্রশ্ন কয়টা?"
+                          value={String(sel.groupSize)}
+                          any={null}
+                          options={[1, 2, 3, 4, 5].map((n) => [String(n), `${toBn(n)}টা`])}
+                          onChange={(v) => patchSel((b) => ({ ...b, groupSize: Number(v) || 1 }))}
+                        />
                       )}
                       {sel.type === "stimulus" && (
-                        <p className="text-xs leading-relaxed text-muted">
+                        <p className="text-sm leading-relaxed text-muted">
                           কমলা দাগের উপরের অংশ (&ldquo;নিচের তথ্যের আলোকে ... নং প্রশ্নের উত্তর দাও&rdquo;) বাদ যাবে, সেটে নতুন নম্বরসহ এই লাইনটা বসবে। দাগটা টেনে ঠিক করো। উপরে কিছু বাদ দিতে না চাইলে দাগটা বক্সের একদম উপরে তুলে দাও।
                         </p>
                       )}
                       {sel.type === "question" && (
-                        <p className="text-xs leading-relaxed text-muted">
+                        <p className="text-sm leading-relaxed text-muted">
                           সবুজ অংশটা পুরনো প্রশ্ন নম্বর, নতুন সেটে এটা মুছে নতুন নম্বর বসবে। ঠিক না হলে সবুজ দাগটা টেনে সরাও।
                           {sel.numx == null && " নম্বর খুঁজে পাওয়া যায়নি, বাঁ দিকের কিছু অংশ আপনা থেকে মোছা হবে।"}
                         </p>
                       )}
-                      <div className="grid grid-cols-3 gap-1.5">
-                        <IconBtn onClick={splitSel} icon={<SplitSquareVertical className="h-4 w-4" />} label="ভাগ করো" />
-                        <IconBtn onClick={mergeNext} icon={<Combine className="h-4 w-4" />} label="পরেরটার সাথে জোড়ো" />
-                        <IconBtn onClick={deleteSel} icon={<Trash2 className="h-4 w-4" />} label="মুছে ফেলো" danger />
+                      <div className="grid grid-cols-3 gap-2">
+                        <ToolBtn onClick={splitSel} icon={SplitSquareVertical} label="ভাগ করো" />
+                        <ToolBtn onClick={mergeNext} icon={Combine} label="পরেরটার সাথে জোড়ো" />
+                        <ToolBtn onClick={deleteSel} icon={Trash2} label="মুছে ফেলো" danger />
                       </div>
                     </div>
                   ) : (
-                    <div className="space-y-2 text-sm leading-relaxed text-muted">
-                      <p className="font-bold text-text">কীভাবে ঠিক করবে</p>
-                      <p>বক্সে ক্লিক করে বাছাই করো। ভেতরে টেনে সরাও, কোণার সাদা চৌকো টেনে বড়-ছোট করো।</p>
-                      <p>কোনো প্রশ্ন বাদ পড়লে &ldquo;নতুন বক্স আঁকো&rdquo; চেপে মাউস টেনে বক্স বানাও।</p>
-                      <p>Delete বাটনে বাছাই করা বক্স মুছবে।</p>
+                    <div className="space-y-2 text-[15px] leading-relaxed text-muted">
+                      <p className="text-base font-bold text-text">কীভাবে ঠিক করবে</p>
+                      <p>বক্সে চেপে বাছাই করো। ভেতরে টেনে সরাও, কোণার সাদা চৌকো টেনে বড়-ছোট করো।</p>
+                      <p>কোনো প্রশ্ন বাদ পড়লে &ldquo;নতুন বক্স আঁকো&rdquo; চেপে টেনে বক্স বানাও।</p>
+                      <p>কিবোর্ডের Delete চাপলে বাছাই করা বক্স মুছবে।</p>
                     </div>
                   )}
-                </div>
-                <div className="rounded-2xl border border-border bg-white p-4 text-xs leading-relaxed text-muted">
-                  <p className="mb-1 font-bold text-text">রঙের মানে</p>
-                  <p>
-                    <span className="font-bold text-red-600">লাল</span> = প্রশ্ন · <span className="font-bold text-orange-600">কমলা</span> = উদ্দীপক (→ কয়টা প্রশ্নের) ·{" "}
-                    <span className="font-bold text-violet-600">বেগুনি ড্যাশ</span> = আগের প্রশ্নের বাকি অংশ (অন্য কলামে চলে গেলে)
-                  </p>
-                  {page.skew !== 0 && <p className="mt-2">পেজটা {toBn(Math.abs(page.skew))}° বাঁকা ছিল, সোজা করে নেওয়া হয়েছে।</p>}
-                </div>
-                <button
-                  onClick={() => {
-                    setPages((ps) => ps.filter((p) => p.id !== page.id));
-                    setActive(0);
-                    setSelected(null);
-                  }}
-                  className="w-full rounded-xl border border-border bg-white px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-50"
-                >
+                </Card>
+                <Card className="space-y-2 p-4 text-[15px] leading-relaxed text-muted">
+                  <p className="text-base font-bold text-text">রঙের মানে</p>
+                  {(Object.keys(TYPE_LABEL) as Box["type"][]).map((t) => (
+                    <p key={t} className="flex items-center gap-2">
+                      <span className={cx("h-3 w-6 shrink-0 rounded-sm", t === "continuation" && "opacity-70")} style={{ backgroundColor: BOX_COLORS[t] }} aria-hidden />
+                      {TYPE_LABEL[t]}
+                      {t === "stimulus" && " (→ কয়টা প্রশ্নের)"}
+                      {t === "continuation" && " (অন্য কলামে চলে গেলে, ড্যাশ দাগ)"}
+                    </p>
+                  ))}
+                  {page.skew !== 0 && <p className="border-t border-line pt-2">পেজটা {toBn(Math.abs(page.skew))}° বাঁকা ছিল, সোজা করে নেওয়া হয়েছে।</p>}
+                </Card>
+                <Btn variant="danger" icon={Trash2} className="w-full" onClick={() => setConfirmRemove(true)}>
                   এই পেজটা বাদ দাও
-                </button>
+                </Btn>
               </aside>
             </div>
           )}
+          <ConfirmDialog
+            open={confirmRemove}
+            title="এই পেজটা বাদ দেবে?"
+            confirm="পেজটা বাদ দাও"
+            danger
+            onCancel={() => setConfirmRemove(false)}
+            onConfirm={() => {
+              setPages((ps) => ps.filter((p) => p.id !== page?.id));
+              setActive(0);
+              setSelected(null);
+              setConfirmRemove(false);
+            }}
+          >
+            এই পেজে দাগানো {toBn(page?.boxes.length ?? 0)}টা বক্সও চলে যাবে। পেজটা আবার লাগলে ফাইলটা আবার দিতে হবে।
+          </ConfirmDialog>
         </>
       )}
     </div>
   );
 }
 
-function Field({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
+function ToolBtn({ onClick, icon: Icon, label, danger }: { onClick: () => void; icon: LucideIcon; label: string; danger?: boolean }) {
   return (
-    <label className="grid min-w-0 gap-1 text-xs font-bold text-muted">
-      {label}
-      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="w-full min-w-0 rounded-lg border border-border px-3 py-2 text-sm font-medium text-text" />
-    </label>
-  );
-}
-
-function IconBtn({ onClick, icon, label, danger }: { onClick: () => void; icon: React.ReactNode; label: string; danger?: boolean }) {
-  return (
-    <button onClick={onClick} className={`flex flex-col items-center gap-1 rounded-lg border px-1 py-2 text-[11px] font-semibold leading-tight ${danger ? "border-red-200 text-red-600 hover:bg-red-50" : "border-border hover:bg-bg-soft"}`}>
-      {icon}
+    <button
+      type="button"
+      onClick={onClick}
+      className={cx(
+        "flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border px-1 py-2 text-sm font-medium leading-tight transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-primary",
+        danger ? "border-danger-soft text-danger-ink hover:bg-danger-soft" : "border-line-strong text-text hover:bg-sunken"
+      )}
+    >
+      <Icon className="h-5 w-5" aria-hidden />
       {label}
     </button>
   );

@@ -10,7 +10,8 @@ type Drag =
   | { kind: "num"; id: string; sx: number; orig: Box }
   | { kind: "head"; id: string; sy: number; orig: Box };
 
-const COLORS: Record<Box["type"], string> = {
+/** Box outline colours on the page; the legend beside the editor uses the same ones. */
+export const BOX_COLORS: Record<Box["type"], string> = {
   question: "#dc2626",
   stimulus: "#ea580c",
   continuation: "#7c3aed",
@@ -152,7 +153,7 @@ export function BoxEditor({ page, labels, selectedId, drawMode, onSelect, onChan
       >
         {page.boxes.map((b) => {
           const sel = b.id === selectedId;
-          const col = COLORS[b.type];
+          const col = BOX_COLORS[b.type];
           const lab = labels[b.id];
           const fs = Math.max(22, W * 0.014);
           return (

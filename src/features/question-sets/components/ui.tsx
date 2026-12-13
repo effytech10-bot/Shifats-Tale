@@ -414,14 +414,15 @@ export function SelectField({
   value: string | null;
   options: [string, string][];
   onChange: (v: string | null) => void;
-  any?: string;
+  /** the "all" choice; null leaves it out */
+  any?: string | null;
   disabled?: boolean;
 }) {
   return (
     <Field label={label}>
       {(id) => (
         <select id={id} value={value ?? ""} disabled={disabled} onChange={(e) => onChange(e.target.value || null)} className={cx(inputCls, "disabled:bg-sunken disabled:text-muted")}>
-          <option value="">{any}</option>
+          {any !== null && <option value="">{any}</option>}
           {options.map(([v, l]) => (
             <option key={v} value={v}>
               {l}

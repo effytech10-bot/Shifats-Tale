@@ -1143,6 +1143,8 @@ export interface Database {
           student_id: string
           enrollment_id: string
           obtained_marks: number | null
+          mcq_marks: number | null
+          cq_marks: number | null
           attendance_status: "PRESENT" | "ABSENT"
           grade: string | null
           remarks: string | null
@@ -1156,6 +1158,8 @@ export interface Database {
           student_id: string
           enrollment_id: string
           obtained_marks?: number | null
+          mcq_marks?: number | null
+          cq_marks?: number | null
           attendance_status?: "PRESENT" | "ABSENT"
           grade?: string | null
           remarks?: string | null
@@ -1169,6 +1173,8 @@ export interface Database {
           student_id?: string
           enrollment_id?: string
           obtained_marks?: number | null
+          mcq_marks?: number | null
+          cq_marks?: number | null
           attendance_status?: "PRESENT" | "ABSENT"
           grade?: string | null
           remarks?: string | null

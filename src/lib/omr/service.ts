@@ -3,6 +3,7 @@ if (process.env.NODE_ENV !== "test" && !process.env.NODE_TEST_CONTEXT) {
 }
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { calculateGrade } from "@/lib/exams/grading";
+import { sumParts } from "@/lib/exams/mark-parts";
 import { checkRolls, normalizeScannedRoll, type RollStudent } from "./roll";
 import { gradeOmrAnswers, obtainedMarksFromScore, type OmrAnswer, type OmrKey } from "./grading";
 import { bearerToken, sha256Hex } from "./tokens";
@@ -20,6 +21,7 @@ export type ScanReason =
   | "RESULTS_PUBLISHED"
   | "NEWER_SCAN_EXISTS"
   | "REPLACED_BY_NEWER_SCAN"
+  | "OVER_TOTAL"
   | "APPLY_FAILED";
 
 /** Why a scan was refused outright (not stored). */
@@ -314,9 +316,11 @@ export async function processScan(ctx: ScanContext, device: OmrDevice, raw: unkn
 
   if (status === "APPLIED" && student && grade) {
     const applied = await writeResult(admin, exam, saved.id, student, grade.score);
-    if (applied) {
+    if (applied.ok) {
       saved = { ...saved, status: "APPLIED", status_reason: null };
       ctx.forgetExam(exam.id);
+    } else {
+      saved = { ...saved, status: "HELD", status_reason: applied.reason };
     }
   }
 
@@ -343,10 +347,14 @@ async function hasNewerScan(admin: Admin, examId: string, studentId: string, sca
   return (data?.length ?? 0) > 0;
 }
 
+export type WriteResultOutcome = { ok: true } | { ok: false; reason: "OVER_TOTAL" | "APPLY_FAILED" };
+
 /**
- * Writes the scan's mark into exam_results for the student, marks the scan
- * APPLIED and any earlier applied scan of that student as replaced. Returns
- * false (and leaves the scan HELD / APPLY_FAILED) when the write fails.
+ * Writes the scan's mark into the MCQ part of the student's exam_results row
+ * (the CQ part is left as it is, and obtained_marks becomes MCQ + CQ), marks
+ * the scan APPLIED and any earlier applied scan of that student as replaced.
+ * When the write fails, or MCQ + CQ would pass the exam's total, the scan is
+ * left HELD with the reason and nothing in the result changes.
  */
 export async function writeResult(
   admin: Admin,
@@ -354,14 +362,33 @@ export async function writeResult(
   scanId: string,
   student: RollStudent,
   score: number
-): Promise<boolean> {
-  const obtained = obtainedMarksFromScore(score, exam.total_marks);
+): Promise<WriteResultOutcome> {
+  const mcq = obtainedMarksFromScore(score, exam.total_marks);
+  const { data: current, error: readError } = await admin
+    .from("exam_results")
+    .select("cq_marks")
+    .eq("exam_id", exam.id)
+    .eq("student_id", student.studentId)
+    .maybeSingle();
+  if (readError) {
+    await admin.from("omr_scans").update({ status: "HELD", status_reason: "APPLY_FAILED" }).eq("id", scanId);
+    return { ok: false, reason: "APPLY_FAILED" };
+  }
+  const cq = current?.cq_marks === null || current?.cq_marks === undefined ? null : toNumber(current.cq_marks);
+  const obtained = sumParts({ mcq, cq }) ?? mcq;
+  if (obtained > exam.total_marks) {
+    await admin.from("omr_scans").update({ status: "HELD", status_reason: "OVER_TOTAL" }).eq("id", scanId);
+    return { ok: false, reason: "OVER_TOTAL" };
+  }
+
+  // cq_marks is not in the payload, so an existing CQ mark is kept.
   const { error: resultError } = await admin.from("exam_results").upsert(
     {
       exam_id: exam.id,
       student_id: student.studentId,
       enrollment_id: student.enrollmentId,
       attendance_status: "PRESENT",
+      mcq_marks: mcq,
       obtained_marks: obtained,
       grade: calculateGrade((obtained / exam.total_marks) * 100),
     },
@@ -369,7 +396,7 @@ export async function writeResult(
   );
   if (resultError) {
     await admin.from("omr_scans").update({ status: "HELD", status_reason: "APPLY_FAILED" }).eq("id", scanId);
-    return false;
+    return { ok: false, reason: "APPLY_FAILED" };
   }
 
   const now = new Date().toISOString();
@@ -394,7 +421,7 @@ export async function writeResult(
   if (RESULT_DRAFT_FROM.includes(exam.status)) {
     await admin.from("exams").update({ status: "RESULT_DRAFT" }).eq("id", exam.id).in("status", RESULT_DRAFT_FROM);
   }
-  return true;
+  return { ok: true };
 }
 
 // -------------------------------------------------------------------------
@@ -504,9 +531,9 @@ export async function regradeExamScans(admin: Admin, exam: ExamWithConfig): Prom
     const shouldApply =
       s.status === "APPLIED" ||
       (s.status === "HELD" &&
-        s.status_reason === "NO_ANSWER_KEY" &&
+        (s.status_reason === "NO_ANSWER_KEY" || s.status_reason === "OVER_TOTAL") &&
         !(await hasNewerScan(admin, exam.id, student.studentId, s.scanned_at, s.id)));
-    if (shouldApply && (await writeResult(admin, exam, s.id, student, grade.score))) rewritten++;
+    if (shouldApply && (await writeResult(admin, exam, s.id, student, grade.score)).ok) rewritten++;
   }
   return rewritten;
 }

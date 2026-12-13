@@ -27,6 +27,7 @@ import {
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { calculateGrade, calculatePassFailStatus } from "@/lib/exams/grading";
+import { sumParts } from "@/lib/exams/mark-parts";
 import { MarksDistributionChart, StudentScoresChart, StatusDonutChart } from "./charts";
 
 interface Student {
@@ -42,6 +43,9 @@ interface ResultRecord {
   enrollmentId: string;
   attendanceStatus: "PRESENT" | "ABSENT";
   obtainedMarks: number | null;
+  /** MCQ and CQ parts; when either is set obtainedMarks is their sum. */
+  mcqMarks: number | null;
+  cqMarks: number | null;
   remarks: string;
 }
 
@@ -64,9 +68,27 @@ interface Props {
   students: Student[];
   initialResults: ResultRecord[];
   initialMode?: "VIEW" | "EDIT";
+  /** Full marks of each part when the exam has an OMR sheet (MCQ = questions × marks). */
+  partFullMarks?: { mcq: number; cq: number } | null;
+  /** Students whose MCQ mark came from an OMR scan. */
+  omrStudentIds?: string[];
+  /** OMR scans of this exam that wait on the teacher (unknown roll, on hold). */
+  scanIssueCount?: number;
+  /** Students with more than one scan (a rescan, or two sheets with the same roll). */
+  duplicateStudentCount?: number;
 }
 
-export function ResultsManager({ examId, exam, students, initialResults, initialMode }: Props) {
+export function ResultsManager({
+  examId,
+  exam,
+  students,
+  initialResults,
+  initialMode,
+  partFullMarks = null,
+  omrStudentIds = [],
+  scanIssueCount = 0,
+  duplicateStudentCount = 0,
+}: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -76,6 +98,17 @@ export function ResultsManager({ examId, exam, students, initialResults, initial
   // In-memory state of results
   const [results, setResults] = useState<Record<string, ResultRecord>>({});
   const [isDirty, setIsDirty] = useState(false);
+  // Only rows the teacher changed are saved, so marks that OMR scans wrote
+  // while this sheet was open are not overwritten with stale values.
+  const [dirtyIds, setDirtyIds] = useState<Set<string>>(new Set());
+
+  // MCQ and CQ get their own columns when the exam has an OMR sheet or any
+  // result already has a part; otherwise one total per student, as before.
+  const splitMode = useMemo(
+    () => !!partFullMarks || initialResults.some((r) => r.mcqMarks !== null || r.cqMarks !== null),
+    [partFullMarks, initialResults]
+  );
+  const omrStudents = useMemo(() => new Set(omrStudentIds), [omrStudentIds]);
 
   // Filter and Search states
   const [searchTerm, setSearchTerm] = useState("");
@@ -96,6 +129,8 @@ export function ResultsManager({ examId, exam, students, initialResults, initial
           enrollmentId: student.enrollmentId,
           attendanceStatus: match.attendanceStatus,
           obtainedMarks: match.obtainedMarks !== null ? Number(match.obtainedMarks) : null,
+          mcqMarks: match.mcqMarks !== null ? Number(match.mcqMarks) : null,
+          cqMarks: match.cqMarks !== null ? Number(match.cqMarks) : null,
           remarks: match.remarks || "",
         };
       } else {
@@ -104,12 +139,15 @@ export function ResultsManager({ examId, exam, students, initialResults, initial
           enrollmentId: student.enrollmentId,
           attendanceStatus: "PRESENT",
           obtainedMarks: null,
+          mcqMarks: null,
+          cqMarks: null,
           remarks: "",
         };
       }
     });
     setResults(initialMap);
     setIsDirty(false);
+    setDirtyIds(new Set());
   }, [students, initialResults]);
 
   useEffect(() => {
@@ -231,18 +269,29 @@ export function ResultsManager({ examId, exam, students, initialResults, initial
 
   const handleUpdateResult = (studentId: string, updates: Partial<Omit<ResultRecord, "studentId" | "enrollmentId">>) => {
     setResults((prev) => {
-      const updated = { ...prev, [studentId]: { ...prev[studentId], ...updates } };
-      if (updates.obtainedMarks !== undefined && updates.obtainedMarks !== null) {
-        if (updates.obtainedMarks > exam.total_marks) setErrorMsg(`Obtained marks cannot exceed ${exam.total_marks}`);
-        else if (updates.obtainedMarks < 0) setErrorMsg("Obtained marks cannot be negative.");
-        else setErrorMsg(null);
+      const next = { ...prev[studentId], ...updates };
+      if (next.attendanceStatus === "ABSENT") {
+        next.obtainedMarks = null;
+        next.mcqMarks = null;
+        next.cqMarks = null;
+      } else if (updates.mcqMarks !== undefined || updates.cqMarks !== undefined) {
+        next.obtainedMarks = sumParts({ mcq: next.mcqMarks, cq: next.cqMarks });
       }
+      const updated = { ...prev, [studentId]: next };
+      const checked = [next.obtainedMarks, next.mcqMarks, next.cqMarks];
+      if (checked.some((m) => m !== null && m !== undefined && m < 0)) setErrorMsg("Marks cannot be negative.");
+      else if (next.obtainedMarks !== null && next.obtainedMarks > exam.total_marks)
+        setErrorMsg(`Total marks cannot exceed ${exam.total_marks}`);
+      else setErrorMsg(null);
       setIsDirty(true);
       return updated;
     });
+    setDirtyIds((prev) => new Set(prev).add(studentId));
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>, studentId: string, field: "marks" | "remarks", index: number, filteredList: any[]) => {
+  const changedResults = () => Object.values(results).filter((r) => dirtyIds.has(r.studentId));
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>, studentId: string, field: "marks" | "mcq" | "cq" | "remarks", index: number, filteredList: any[]) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter") {
       e.preventDefault();
       const nextIndex = (e.key === "ArrowDown" || e.key === "Enter") ? index + 1 : index - 1;
@@ -256,7 +305,7 @@ export function ResultsManager({ examId, exam, students, initialResults, initial
   const handleSaveDraft = () => {
     startTransition(async () => {
       setErrorMsg(null);
-      const res = await saveDraftResultsAction(examId, Object.values(results));
+      const res = await saveDraftResultsAction(examId, changedResults());
       if (!res.success) {
         toast.error(res.message || "Failed to save drafted results.");
         setErrorMsg(res.message || "Failed to save.");
@@ -264,6 +313,8 @@ export function ResultsManager({ examId, exam, students, initialResults, initial
         toast.success("Results drafted successfully!");
         setSuccessMsg("Results drafted successfully.");
         setIsDirty(false);
+        setDirtyIds(new Set());
+        router.refresh();
         setTimeout(() => setSuccessMsg(null), 3000);
       }
     });
@@ -274,13 +325,14 @@ export function ResultsManager({ examId, exam, students, initialResults, initial
       setErrorMsg(null);
       // First save current draft before publishing to make sure latest changes are persisted
       if (isDirty) {
-        const saveRes = await saveDraftResultsAction(examId, Object.values(results));
+        const saveRes = await saveDraftResultsAction(examId, changedResults());
         if (!saveRes.success) {
           toast.error(saveRes.message || "Failed to save marks before publishing.");
           setErrorMsg(saveRes.message || "Failed to save marks before publishing.");
           return;
         }
         setIsDirty(false);
+        setDirtyIds(new Set());
       }
 
       const res = await publishResultsAction(examId, publishNote || "Published from grading dashboard");
@@ -318,7 +370,11 @@ export function ResultsManager({ examId, exam, students, initialResults, initial
   };
 
   const exportCSV = () => {
-    const headers = ["SL", "Rank", "Student Name", "Student ID", "Attendance", "Obtained Marks", "Total Marks", "Percentage", "Grade", "Status"];
+    const headers = [
+      "SL", "Rank", "Student Name", "Student ID", "Attendance",
+      ...(splitMode ? ["MCQ Marks", "CQ Marks"] : []),
+      "Obtained Marks", "Total Marks", "Percentage", "Grade", "Status",
+    ];
     
     const escapeCSV = (val: any) => {
       if (val === null || val === undefined) return "";
@@ -336,6 +392,7 @@ export function ResultsManager({ examId, exam, students, initialResults, initial
       s.fullName,
       s.studentCode,
       s.isAbsent ? "Absent" : "Present",
+      ...(splitMode ? [s.record?.mcqMarks ?? "-", s.record?.cqMarks ?? "-"] : []),
       s.hasMarks ? s.marks : (s.isAbsent ? "Absent" : "-"),
       exam.total_marks,
       s.hasMarks ? `${s.percentage.toFixed(1)}%` : "-",
@@ -479,6 +536,37 @@ export function ResultsManager({ examId, exam, students, initialResults, initial
       {errorMsg && <div className="p-3 bg-red-50 text-red-600 border border-red-200 rounded-lg text-sm">{errorMsg}</div>}
       {successMsg && <div className="p-3 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-sm">{successMsg}</div>}
 
+      {duplicateStudentCount > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-amber-50 text-amber-900 border border-amber-200 rounded-lg text-sm">
+          <span className="flex items-center gap-2">
+            <AlertTriangle size={16} className="text-amber-600 shrink-0" />
+            {duplicateStudentCount} student{duplicateStudentCount === 1 ? " was" : "s were"} scanned more than once; the newest scan is used.
+            Check it isn&apos;t another student&apos;s sheet with the same roll.
+          </span>
+          <Link href={`/teacher/exams/${examId}/omr`} className="font-bold text-amber-900 underline underline-offset-2">
+            Check scans
+          </Link>
+        </div>
+      )}
+
+      {scanIssueCount > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-amber-50 text-amber-900 border border-amber-200 rounded-lg text-sm">
+          <span className="flex items-center gap-2">
+            <AlertTriangle size={16} className="text-amber-600 shrink-0" />
+            {scanIssueCount} OMR scan{scanIssueCount === 1 ? "" : "s"} could not be put into a result yet (unknown roll, or on hold).
+          </span>
+          <Link href={`/teacher/exams/${examId}/omr`} className="font-bold text-amber-900 underline underline-offset-2">
+            Fix on the OMR page
+          </Link>
+        </div>
+      )}
+
+      {splitMode && mode === "EDIT" && exam.status !== "RESULT_PUBLISHED" && (
+        <p className="text-xs text-gray-500 px-1">
+          MCQ marks fill in by themselves when OMR sheets are scanned (marked OMR). Type CQ marks here; the total is MCQ + CQ.
+        </p>
+      )}
+
       {mode === "VIEW" && (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
           {/* Exam Configuration */}
@@ -603,7 +691,17 @@ export function ResultsManager({ examId, exam, students, initialResults, initial
                 <th className="px-4 py-3 font-semibold w-16">Rank</th>
                 <th className="px-4 py-3 font-semibold">Student Name</th>
                 <th className="px-4 py-3 font-semibold">Attendance</th>
-                <th className="px-4 py-3 font-semibold w-32">Obtained Marks</th>
+                {splitMode && (
+                  <th className="px-4 py-3 font-semibold w-32">
+                    MCQ{partFullMarks ? <span className="normal-case font-normal"> / {partFullMarks.mcq}</span> : null}
+                  </th>
+                )}
+                {splitMode && (
+                  <th className="px-4 py-3 font-semibold w-32">
+                    CQ{partFullMarks ? <span className="normal-case font-normal"> / {partFullMarks.cq}</span> : null}
+                  </th>
+                )}
+                <th className="px-4 py-3 font-semibold w-32">{splitMode ? "Total" : "Obtained Marks"}</th>
                 {mode === "VIEW" && <th className="px-4 py-3 font-semibold">Percentage</th>}
                 {mode === "VIEW" && <th className="px-4 py-3 font-semibold">Grade</th>}
                 <th className="px-4 py-3 font-semibold">Remarks</th>
@@ -612,7 +710,7 @@ export function ResultsManager({ examId, exam, students, initialResults, initial
             <tbody className="divide-y divide-border">
               {filteredStudents.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-gray-500">No students found matching criteria.</td>
+                  <td colSpan={splitMode ? 9 : 7} className="px-4 py-8 text-center text-gray-500">No students found matching criteria.</td>
                 </tr>
               ) : filteredStudents.map((student, idx) => {
                 const isAbsent = student.isAbsent;
@@ -643,8 +741,68 @@ export function ResultsManager({ examId, exam, students, initialResults, initial
                         </span>
                       )}
                     </td>
+                    {splitMode && (
+                      <td className="px-4 py-3">
+                        {mode === "EDIT" ? (
+                          <div className="flex items-center gap-2">
+                            <input
+                              id={`mcq-${student.studentId}`}
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              max={partFullMarks?.mcq ?? exam.total_marks}
+                              value={student.record?.mcqMarks ?? ""}
+                              onChange={(e) => handleUpdateResult(student.studentId, { mcqMarks: e.target.value ? Number(e.target.value) : null })}
+                              onKeyDown={(e) => handleKeyDown(e, student.studentId, "mcq", idx, filteredStudents)}
+                              disabled={isAbsent}
+                              placeholder="-"
+                              aria-label={`MCQ marks for ${student.fullName}`}
+                              className="w-20 px-2 py-1.5 text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-accent focus:border-accent disabled:bg-gray-100 disabled:text-gray-400 font-medium"
+                            />
+                            {omrStudents.has(student.studentId) && (
+                              <span title="From the OMR scan" className="rounded px-1.5 py-0.5 text-[10px] font-bold bg-blue-50 text-blue-700">OMR</span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="font-medium text-gray-700">
+                            {isAbsent || student.record?.mcqMarks === null || student.record?.mcqMarks === undefined ? "-" : student.record?.mcqMarks}
+                            {!isAbsent && omrStudents.has(student.studentId) && (
+                              <span title="From the OMR scan" className="ml-1.5 rounded px-1.5 py-0.5 text-[10px] font-bold bg-blue-50 text-blue-700">OMR</span>
+                            )}
+                          </span>
+                        )}
+                      </td>
+                    )}
+                    {splitMode && (
+                      <td className="px-4 py-3">
+                        {mode === "EDIT" ? (
+                          <input
+                            id={`cq-${student.studentId}`}
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            max={partFullMarks?.cq ?? exam.total_marks}
+                            value={student.record?.cqMarks ?? ""}
+                            onChange={(e) => handleUpdateResult(student.studentId, { cqMarks: e.target.value ? Number(e.target.value) : null })}
+                            onKeyDown={(e) => handleKeyDown(e, student.studentId, "cq", idx, filteredStudents)}
+                            disabled={isAbsent}
+                            placeholder="-"
+                            aria-label={`CQ marks for ${student.fullName}`}
+                            className="w-20 px-2 py-1.5 text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-accent focus:border-accent disabled:bg-gray-100 disabled:text-gray-400 font-medium"
+                          />
+                        ) : (
+                          <span className="font-medium text-gray-700">
+                            {isAbsent || student.record?.cqMarks === null || student.record?.cqMarks === undefined ? "-" : student.record?.cqMarks}
+                          </span>
+                        )}
+                      </td>
+                    )}
                     <td className="px-4 py-3">
-                      {mode === "EDIT" ? (
+                      {mode === "EDIT" && splitMode && !!student.record && (student.record.mcqMarks !== null || student.record.cqMarks !== null) ? (
+                        <span className="font-semibold text-gray-900">
+                          {isAbsent ? "-" : `${student.record?.obtainedMarks ?? 0} / ${exam.total_marks}`}
+                        </span>
+                      ) : mode === "EDIT" ? (
                         <div className="flex items-center gap-2">
                           <input
                             id={`marks-${student.studentId}`}

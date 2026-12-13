@@ -153,8 +153,15 @@ export async function assignScanAction(scanId: string, studentId: string): Promi
         invalid_count: grade.invalid,
       })
       .eq("id", scanId);
-    const ok = await writeResult(admin, exam, scanId, student, grade.score);
-    if (!ok) return fail("Could not write the result. Try again.");
+    const written = await writeResult(admin, exam, scanId, student, grade.score);
+    if (!written.ok) {
+      revalidateExam(exam.id);
+      return fail(
+        written.reason === "OVER_TOTAL"
+          ? `MCQ ${grade.score} plus this student's CQ marks would be more than the exam's total. Check the CQ marks on the results sheet first.`
+          : "Could not write the result. Try again."
+      );
+    }
 
     await createAuditLog({
       actorProfileId: profile.id,

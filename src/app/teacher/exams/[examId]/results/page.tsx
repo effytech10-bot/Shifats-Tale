@@ -4,6 +4,7 @@ import { resolveAuthenticatedDestination } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
 import { DashboardPageHeader } from "@/components/dashboard/dashboard-page-header";
 import { ResultsManager } from "./results-manager";
+import { splitFullMarks } from "@/lib/exams/mark-parts";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 
@@ -71,6 +72,41 @@ export default async function ExamResultsEntryPage({ params }: PageProps) {
     console.error("Failed to fetch existing results for sheet:", resultsError);
   }
 
+  // OMR: the sheet's MCQ full marks, which results came from a scan, and
+  // scans still waiting on the teacher (unknown roll or on hold).
+  const [{ data: omrConfig }, { data: omrScans }] = await Promise.all([
+    supabase
+      .from("omr_exam_configs")
+      .select("question_count, marks_per_question")
+      .eq("exam_id", examId)
+      .maybeSingle(),
+    supabase
+      .from("omr_scans")
+      .select("student_id, status, status_reason")
+      .eq("exam_id", examId)
+      .in("status", ["APPLIED", "UNMATCHED", "HELD"]),
+  ]);
+  const partFullMarks = splitFullMarks(
+    Number(exam.total_marks),
+    omrConfig
+      ? { questionCount: Number(omrConfig.question_count), marksPerQuestion: Number(omrConfig.marks_per_question) }
+      : null
+  );
+  const omrStudentIds = (omrScans ?? [])
+    .filter((s: any) => s.status === "APPLIED" && s.student_id)
+    .map((s: any) => s.student_id as string);
+  const scanIssueCount = (omrScans ?? []).filter(
+    (s: any) => s.status === "UNMATCHED" || (s.status === "HELD" && !["REPLACED_BY_NEWER_SCAN", "NEWER_SCAN_EXISTS"].includes(s.status_reason))
+  ).length;
+  // A roll read twice: a rescan, or two sheets that bubbled the same roll.
+  const scansPerStudent = new Map<string, number>();
+  for (const s of (omrScans ?? []) as any[]) {
+    if (!s.student_id || s.status === "UNMATCHED") continue;
+    if (s.status === "HELD" && !["NEWER_SCAN_EXISTS", "REPLACED_BY_NEWER_SCAN"].includes(s.status_reason)) continue;
+    scansPerStudent.set(s.student_id, (scansPerStudent.get(s.student_id) ?? 0) + 1);
+  }
+  const duplicateStudentCount = [...scansPerStudent.values()].filter((n) => n > 1).length;
+
   // Map to flat types
   const studentsList = (enrollments || [])
     .map((enr: any) => {
@@ -92,6 +128,8 @@ export default async function ExamResultsEntryPage({ params }: PageProps) {
     enrollmentId: r.enrollment_id,
     attendanceStatus: r.attendance_status as any,
     obtainedMarks: r.obtained_marks !== null ? Number(r.obtained_marks) : null,
+    mcqMarks: (r as any).mcq_marks !== null && (r as any).mcq_marks !== undefined ? Number((r as any).mcq_marks) : null,
+    cqMarks: (r as any).cq_marks !== null && (r as any).cq_marks !== undefined ? Number((r as any).cq_marks) : null,
     remarks: r.remarks || "",
   }));
 
@@ -117,6 +155,10 @@ export default async function ExamResultsEntryPage({ params }: PageProps) {
         students={studentsList}
         initialResults={initialResultsList}
         initialMode="EDIT"
+        partFullMarks={partFullMarks}
+        omrStudentIds={omrStudentIds}
+        scanIssueCount={scanIssueCount}
+        duplicateStudentCount={duplicateStudentCount}
       />
     </div>
   );

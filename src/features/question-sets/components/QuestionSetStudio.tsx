@@ -1,7 +1,8 @@
 "use client";
 import React, { useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { FileUp, ListChecks, Library, Printer, Loader2, ClipboardList, type LucideIcon } from "lucide-react";
+import { Check, ClipboardList, FileUp, Library, Loader2, Shuffle } from "lucide-react";
+import { Notice, Tabs, cx } from "./ui";
 import { EMPTY_META, ExtractView, type ExtractMeta } from "./ExtractView";
 import { AnswerView } from "./AnswerView";
 import { BankView } from "./BankView";
@@ -15,18 +16,15 @@ import type { BankItem, PageDoc } from "../lib/types";
 
 export type Tab = "extract" | "answer" | "bank" | "generate" | "exams";
 
-const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
-  { id: "extract", label: "১. আপলোড ও বক্স ঠিক করা", icon: FileUp },
-  { id: "answer", label: "২. উত্তর দেওয়া", icon: ListChecks },
-  { id: "bank", label: "৩. প্রশ্ন ব্যাংক", icon: Library },
-  { id: "generate", label: "৪. সেট বানানো ও প্রিন্ট", icon: Printer },
-  { id: "exams", label: "আমার পরীক্ষা ও রেজাল্ট", icon: ClipboardList },
-];
+const TABS: Tab[] = ["extract", "answer", "bank", "generate", "exams"];
+/** what the tab row shows: the upload tab covers both its steps (cutting, then answers) */
+type View = "bank" | "upload" | "generate" | "exams";
+const viewOf = (t: Tab): View => (t === "extract" || t === "answer" ? "upload" : t);
 
-const isTab = (t: string): t is Tab => TABS.some((x) => x.id === t);
+const isTab = (t: string): t is Tab => (TABS as string[]).includes(t);
 
-export function QuestionSetStudio({ initialTab = "extract", header }: { initialTab?: Tab; header?: React.ReactNode }) {
-  const [tab, setTabState] = useState<Tab>(isTab(initialTab) && initialTab !== "answer" ? initialTab : "extract");
+export function QuestionSetStudio({ initialTab = "bank" }: { initialTab?: Tab }) {
+  const [tab, setTabState] = useState<Tab>(isTab(initialTab) && initialTab !== "answer" ? initialTab : "bank");
   // keep ?tab= in the address, so the sidebar shows the right page and a reload opens the same tab
   const setTab = (t: Tab) => {
     setTabState(t);
@@ -106,32 +104,47 @@ export function QuestionSetStudio({ initialTab = "extract", header }: { initialT
     scrollToTop();
   };
 
-  const enabled = (t: Tab) => (t === "answer" ? !!draft : true);
+  const total = taxonomy ? taxonomy.classes.reduce((n, c) => n + c.questionCount, 0) : null;
+  const view = viewOf(tab);
 
   return (
-    <div className="space-y-6">
-      {tab !== "generate" && header}
+    <div className="space-y-6 font-bengali">
       {/* the generator has its own header and steps, so it opens on its own from the sidebar */}
-      <nav className="flex flex-wrap gap-2" hidden={tab === "generate"}>
-        {TABS.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            disabled={!enabled(id)}
-            onClick={() => {
-              setTab(id);
-              if (id === "exams") setExamId(null);
+      {view !== "generate" && (
+        <header className="space-y-4">
+          <div className="space-y-1">
+            <h1 className="text-2xl font-bold text-text sm:text-3xl">প্রশ্ন ব্যাংক</h1>
+            <p className="max-w-2xl text-[15px] leading-relaxed text-muted">
+              {total !== null ? `মোট ${toBn(total)}টা প্রশ্ন। ` : ""}প্রশ্নপত্র আপলোড করে কাটুন আর উত্তর দিন, শ্রেণি-বিষয়-অধ্যায় ধরে সাজান, তারপর সেট বানিয়ে প্রিন্ট করুন।
+            </p>
+          </div>
+          <Tabs<View>
+            label="প্রশ্ন ব্যাংকের পাতা"
+            value={view}
+            tabs={[
+              { id: "bank", label: "প্রশ্ন ব্যাংক", icon: Library, badge: total !== null ? toBn(total) : undefined },
+              { id: "upload", label: "প্রশ্নপত্র আপলোড", icon: FileUp, badge: draft ? "উত্তর বাকি" : pages.length ? `${toBn(pages.length)} পেজ` : undefined },
+              { id: "generate", label: "সেট জেনারেটর", icon: Shuffle },
+              { id: "exams", label: "পরীক্ষা ও রেজাল্ট", icon: ClipboardList },
+            ]}
+            onChange={(v) => {
+              if (v === "upload") setTab(draft ? "answer" : "extract");
+              else {
+                setTab(v);
+                if (v === "exams") setExamId(null);
+              }
+              if (v === "generate") scrollToTop();
             }}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${tab === id ? "bg-primary text-white shadow" : "border border-border bg-white text-text hover:border-primary/60"}`}
-          >
-            <Icon className="h-4 w-4" />
-            {label}
-          </button>
-        ))}
-      </nav>
+          />
+          {view === "upload" && <UploadSteps at={tab === "answer" ? 1 : 0} canAnswer={!!draft} onGo={(i) => setTab(i ? "answer" : "extract")} />}
+        </header>
+      )}
       {cropping && (
-        <p className="flex items-center gap-2 rounded-xl bg-primary/5 px-4 py-2 text-sm font-semibold text-primary">
-          <Loader2 className="h-4 w-4 animate-spin" /> প্রশ্নগুলো কাটছি আর প্রতিটার ক-খ-গ-ঘ খুঁজছি...
-        </p>
+        <Notice tone="info">
+          <span aria-live="polite" className="flex items-center gap-2">
+            <Loader2 className="h-5 w-5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden /> প্রশ্নগুলো কাটছি আর প্রতিটার ক-খ-গ-ঘ খুঁজছি...
+          </span>
+        </Notice>
       )}
       {tab === "extract" && <ExtractView pages={pages} setPages={setPages} meta={meta} setMeta={setMeta} taxonomy={taxonomy} reloadTaxonomy={reloadTaxonomy} onCrop={crop} />}
       {tab === "answer" && draft && <AnswerView draft={draft} setDraft={setDraft} onBack={() => setTab("extract")} onSave={save} />}
@@ -161,7 +174,40 @@ export function QuestionSetStudio({ initialTab = "extract", header }: { initialT
           }}
         />
       </div>
-      {tab === "exams" && <ExamsView openId={examId} setOpenId={setExamId} onMake={() => setTab("bank")} />}
+      {tab === "exams" && <ExamsView openId={examId} setOpenId={setExamId} onMake={() => setTab("generate")} />}
     </div>
+  );
+}
+
+/** The two steps of an upload: mark the boxes, then give the answers. */
+function UploadSteps({ at, canAnswer, onGo }: { at: number; canAnswer: boolean; onGo: (i: number) => void }) {
+  const steps = ["প্রশ্ন কাটা", "উত্তর দেওয়া"];
+  return (
+    <ol className="flex flex-wrap items-center gap-2" aria-label="আপলোডের ধাপ">
+      {steps.map((label, i) => {
+        const state = i < at ? "done" : i === at ? "current" : "next";
+        const can = state === "done" || (state === "next" && canAnswer);
+        return (
+          <li key={label} className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={!can && state !== "current"}
+              aria-current={state === "current" ? "step" : undefined}
+              onClick={() => can && onGo(i)}
+              className={cx(
+                "inline-flex min-h-12 items-center gap-2 rounded-full px-4 text-[15px] font-semibold transition-colors duration-150 ease-out sm:min-h-10",
+                state === "done" && "bg-success-soft text-success-ink hover:opacity-85",
+                state === "current" && "bg-primary text-on-primary",
+                state === "next" && "border border-line-strong bg-card text-muted enabled:hover:bg-sunken disabled:cursor-default"
+              )}
+            >
+              {state === "done" ? <Check className="h-4 w-4" aria-hidden /> : <span aria-hidden>{toBn(i + 1)}.</span>}
+              {label}
+            </button>
+            {i < steps.length - 1 && <span aria-hidden className="hidden h-px w-6 bg-line-strong sm:block" />}
+          </li>
+        );
+      })}
+    </ol>
   );
 }

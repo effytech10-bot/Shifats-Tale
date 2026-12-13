@@ -1,6 +1,7 @@
 "use client";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Save, Shuffle, Trash2, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, Keyboard, ListChecks, Save, Shuffle, Trash2 } from "lucide-react";
+import { Btn, Card, ConfirmDialog, Field, IconBtn, Notice, Pill, StatusChip, cx, textareaCls } from "./ui";
 import { PartImage } from "./PartImage";
 import { OPTIONS, type Answer, type BankItem } from "../lib/types";
 import { toBn } from "../lib/layout";
@@ -24,6 +25,7 @@ export function AnswerView({ draft, setDraft, onBack, onSave }: Props) {
   const [current, setCurrent] = useState(0);
   const [bulk, setBulk] = useState("");
   const [saving, setSaving] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const rowRefs = useRef<Record<number, HTMLDivElement | null>>({});
 
   const flat = useMemo(() => draft.items.flatMap((it) => it.questions.map((q) => ({ item: it, q }))), [draft.items]);
@@ -45,6 +47,8 @@ export function AnswerView({ draft, setDraft, onBack, onSave }: Props) {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
+      // a dialog is open over the page
+      if (document.querySelector("[data-modal]")) return;
       const a = KEY_MAP[e.key.toLowerCase()];
       if (a && flat[current]) {
         e.preventDefault();
@@ -84,44 +88,40 @@ export function AnswerView({ draft, setDraft, onBack, onSave }: Props) {
     }
   };
 
+  const allDone = answered === flat.length && flat.length > 0;
+  const pct = flat.length ? Math.round((answered / flat.length) * 100) : 0;
+  const removing = flat.find((f) => f.q.id === confirmRemove) ?? null;
+
   let idx = -1;
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-white p-3">
-        <button onClick={onBack} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-sm font-semibold hover:bg-bg-soft">
-          <ArrowLeft className="h-4 w-4" /> বক্স ঠিক করায় ফেরো
-        </button>
-        <div className={`rounded-lg px-3 py-1.5 text-sm font-bold ${answered === flat.length ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>
+    <div className="space-y-4 font-bengali">
+      <div className="flex flex-wrap items-center gap-3">
+        <Btn variant="ghost" icon={ArrowLeft} onClick={onBack}>
+          বক্স ঠিক করায় ফেরো
+        </Btn>
+        <StatusChip tone={allDone ? "success" : "warning"} icon={allDone ? CheckCircle2 : AlertTriangle}>
           উত্তর দেওয়া হয়েছে {toBn(answered)}/{toBn(flat.length)}
-        </div>
-        <div className="ml-auto flex flex-wrap gap-2">
-          <button disabled={saving} onClick={() => save(false)} className="inline-flex items-center gap-1.5 rounded-lg border border-primary px-3 py-1.5 text-sm font-bold text-primary hover:bg-primary/5 disabled:opacity-50">
-            <Save className="h-4 w-4" /> প্রশ্ন ব্যাংকে সেভ করো
-          </button>
-          <button disabled={saving} onClick={() => save(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-1.5 text-sm font-bold text-white disabled:opacity-50">
-            <Shuffle className="h-4 w-4" /> সেভ করে এখনই সেট বানাও
-          </button>
-        </div>
+        </StatusChip>
       </div>
 
       {draft.warnings.length > 0 && (
-        <div className="space-y-1 rounded-xl bg-amber-50 px-4 py-2 text-sm text-amber-800">
-          {draft.warnings.map((w, i) => (
-            <p key={i} className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 shrink-0" /> {w}
-            </p>
-          ))}
-        </div>
+        <Notice tone="warning" icon={AlertTriangle}>
+          <ul className="space-y-1">
+            {draft.warnings.map((w, i) => (
+              <li key={i}>{w}</li>
+            ))}
+          </ul>
+        </Notice>
       )}
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-3">
           {draft.items.map((it) => (
-            <div key={it.id} className={`rounded-2xl border bg-white p-3 ${it.kind === "group" ? "border-orange-300" : "border-border"}`}>
+            <Card key={it.id} className={cx("p-3 sm:p-4", it.kind === "group" && "border-warning")}>
               {it.kind === "group" && (
-                <div className="mb-3 rounded-xl bg-orange-50/60 p-2">
-                  <p className="mb-1 text-xs font-bold text-orange-700">উদ্দীপক · পরের {toBn(it.questions.length)}টা প্রশ্ন এর সাথে একসাথে থাকবে</p>
-                  <p className="mb-1 text-sm font-bold text-text">নিচের তথ্যের আলোকে [নতুন নম্বর] নং প্রশ্নের উত্তর দাও:</p>
+                <div className="mb-3 space-y-2 rounded-xl bg-warning-soft/50 p-3">
+                  <Pill tone="warning">উদ্দীপক · পরের {toBn(it.questions.length)}টা প্রশ্ন এর সাথে একসাথে থাকবে</Pill>
+                  <p className="text-[15px] font-semibold text-text">নিচের তথ্যের আলোকে [নতুন নম্বর] নং প্রশ্নের উত্তর দাও:</p>
                   {it.stimulus.map((p, i) => (
                     <PartImage key={i} part={p} />
                   ))}
@@ -131,6 +131,7 @@ export function AnswerView({ draft, setDraft, onBack, onSave }: Props) {
                 {it.questions.map((q) => {
                   idx++;
                   const i = idx;
+                  const shuffles = q.parts.some((p) => p.opts);
                   return (
                     <div
                       key={q.id}
@@ -138,72 +139,115 @@ export function AnswerView({ draft, setDraft, onBack, onSave }: Props) {
                         rowRefs.current[i] = el;
                       }}
                       onClick={() => setCurrent(i)}
-                      className={`flex flex-col gap-3 rounded-xl border p-2 transition md:flex-row md:items-center ${i === current ? "border-primary ring-2 ring-primary/20" : "border-transparent hover:border-border"}`}
+                      className={cx(
+                        "flex flex-col gap-3 rounded-xl border p-3 transition-colors duration-150 ease-out md:flex-row md:items-center",
+                        i === current ? "border-primary bg-primary-tint ring-2 ring-primary-soft" : "border-transparent hover:border-line"
+                      )}
                     >
                       <div className="flex min-w-0 flex-1 gap-2">
-                        <span className="mt-1 w-8 shrink-0 text-right text-sm font-extrabold text-primary">{toBn(i + 1)}.</span>
+                        <span className="mt-1 w-8 shrink-0 text-right text-base font-bold text-primary">{toBn(i + 1)}.</span>
                         <div className="min-w-0 space-y-1">
                           {q.parts.map((p, k) => (
                             <PartImage key={k} part={p} />
                           ))}
                         </div>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1.5 md:flex-col md:items-end">
-                        <div className="flex gap-1.5">
-                          {OPTIONS.map((o) => (
-                            <button
-                              key={o}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setAnswer(q.id, q.answer === o ? "" : o);
-                                if (q.answer !== o) go(i + 1);
-                              }}
-                              className={`h-10 w-10 rounded-full border-2 text-lg font-bold transition ${q.answer === o ? "border-primary bg-primary text-white" : "border-border bg-white text-text hover:border-primary"}`}
-                            >
-                              {o}
-                            </button>
-                          ))}
+                      <div className="flex shrink-0 flex-wrap items-center gap-2 md:flex-col md:items-end">
+                        <div role="radiogroup" aria-label={`${toBn(i + 1)} নং প্রশ্নের উত্তর`} className="flex gap-2">
+                          {OPTIONS.map((o) => {
+                            const on = q.answer === o;
+                            return (
+                              <button
+                                key={o}
+                                type="button"
+                                role="radio"
+                                aria-checked={on}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setAnswer(q.id, on ? "" : o);
+                                  if (!on) go(i + 1);
+                                }}
+                                className={cx(
+                                  "h-12 w-12 rounded-full border-2 text-lg font-bold transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:h-11 sm:w-11",
+                                  on ? "border-primary bg-primary text-on-primary" : "border-line-strong bg-card text-text hover:border-primary"
+                                )}
+                              >
+                                {o}
+                              </button>
+                            );
+                          })}
                         </div>
-                        <span className={`text-[11px] font-semibold ${q.parts.some((p) => p.opts) ? "text-emerald-600" : "text-amber-600"}`}>
-                          {q.parts.some((p) => p.opts) ? "অপশন এলোমেলো হবে" : "অপশন যেমন আছে থাকবে"}
-                        </span>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            removeQuestion(q.id);
-                          }}
-                          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-red-500 hover:bg-red-50"
-                        >
-                          <Trash2 className="h-3 w-3" /> প্রশ্নটা বাদ দাও
-                        </button>
+                        <div className="flex items-center gap-1">
+                          <Pill tone={shuffles ? "success" : "warning"}>{shuffles ? "অপশন এলোমেলো হবে" : "অপশন যেমন আছে থাকবে"}</Pill>
+                          <IconBtn
+                            icon={Trash2}
+                            label={`${toBn(i + 1)} নং প্রশ্নটা বাদ দাও`}
+                            danger
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setConfirmRemove(q.id);
+                            }}
+                          />
+                        </div>
                       </div>
                     </div>
                   );
                 })}
               </div>
-            </div>
+            </Card>
           ))}
         </div>
         <aside className="space-y-3 xl:sticky xl:top-4 xl:self-start">
-          <div className="space-y-2 rounded-2xl border border-border bg-white p-4 text-sm leading-relaxed text-muted">
-            <p className="font-bold text-text">তাড়াতাড়ি উত্তর দেওয়ার উপায়</p>
-            <p>কিবোর্ডে ১-৪ বা ক-ঘ (অথবা 1-4 / a-d) চাপো। উত্তর বসে যাবে আর পরের প্রশ্নে চলে যাবে। ↑ ↓ দিয়ে আগে-পরে যাও।</p>
-          </div>
-          <div className="space-y-2 rounded-2xl border border-border bg-white p-4">
-            <p className="text-sm font-bold text-text">সব উত্তর একসাথে লেখো</p>
-            <p className="text-xs text-muted">১ নং থেকে পরপর, যেমন: কখগঘকখ... বা 1 2 3 4</p>
-            <textarea value={bulk} onChange={(e) => setBulk(e.target.value)} rows={3} className="w-full rounded-lg border border-border p-2 text-sm" placeholder="কখগঘ খগকঘ ..." />
-            <button onClick={applyBulk} className="w-full rounded-lg bg-primary/10 px-3 py-1.5 text-sm font-bold text-primary hover:bg-primary/15">
-              বসিয়ে দাও
-            </button>
-          </div>
-          {answered === flat.length && flat.length > 0 && (
-            <p className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700">
-              <CheckCircle2 className="h-4 w-4" /> সব প্রশ্নের উত্তর দেওয়া হয়ে গেছে
+          <Card className="space-y-2 p-4 text-[15px] leading-relaxed text-muted">
+            <p className="flex items-center gap-2 text-base font-bold text-text">
+              <Keyboard className="h-5 w-5 text-primary" aria-hidden /> তাড়াতাড়ি উত্তর দেওয়ার উপায়
             </p>
-          )}
+            <p>কিবোর্ডে ১-৪ বা ক-ঘ (অথবা 1-4 / a-d) চাপো। উত্তর বসে যাবে আর পরের প্রশ্নে চলে যাবে। ↑ ↓ দিয়ে আগে-পরে যাও।</p>
+          </Card>
+          <Card className="space-y-3 p-4">
+            <Field label="সব উত্তর একসাথে লেখো" hint="১ নং থেকে পরপর, যেমন: কখগঘকখ... বা 1 2 3 4">
+              {(id) => <textarea id={id} value={bulk} onChange={(e) => setBulk(e.target.value)} rows={3} className={textareaCls} placeholder="কখগঘ খগকঘ ..." />}
+            </Field>
+            <Btn icon={ListChecks} onClick={applyBulk} disabled={!bulk.trim()} className="w-full">
+              বসিয়ে দাও
+            </Btn>
+          </Card>
         </aside>
       </div>
+
+      {/* save */}
+      <div className="sticky bottom-0 z-20 -mx-4 border-t border-line bg-card/95 px-4 py-3 shadow-sheet backdrop-blur sm:mx-0 sm:rounded-2xl sm:border">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="min-w-40 flex-1">
+            <p className="text-[15px] font-semibold text-text">
+              {allDone ? "সব প্রশ্নের উত্তর দেওয়া হয়ে গেছে" : `আরও ${toBn(flat.length - answered)}টার উত্তর বাকি`}
+            </p>
+            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-sunken" role="progressbar" aria-valuemin={0} aria-valuemax={flat.length} aria-valuenow={answered} aria-label="উত্তর দেওয়ার অগ্রগতি">
+              <div className={cx("h-full rounded-full transition-[width] duration-300 ease-out", allDone ? "bg-success" : "bg-primary")} style={{ width: `${pct}%` }} />
+            </div>
+          </div>
+          <Btn icon={Save} busy={saving} onClick={() => void save(false)}>
+            ব্যাংকে সেভ করো
+          </Btn>
+          <Btn variant="primary" icon={Shuffle} disabled={saving} onClick={() => void save(true)}>
+            সেভ করে সেট বানাও
+          </Btn>
+        </div>
+      </div>
+
+      <ConfirmDialog
+        open={!!removing}
+        title="প্রশ্নটা বাদ দেবে?"
+        confirm="প্রশ্নটা বাদ দাও"
+        danger
+        onCancel={() => setConfirmRemove(null)}
+        onConfirm={() => {
+          if (confirmRemove) removeQuestion(confirmRemove);
+          setConfirmRemove(null);
+        }}
+      >
+        কাটা প্রশ্নটা এই তালিকা থেকে চলে যাবে, ব্যাংকে উঠবে না। লাগলে বক্স ঠিক করায় ফিরে আবার কাটতে হবে।
+      </ConfirmDialog>
     </div>
   );
 }

@@ -3,6 +3,7 @@ import React from "react";
 import { Pencil } from "lucide-react";
 import { PartImage } from "../PartImage";
 import { DifficultyBadge } from "./LabelsPicker";
+import { IconBtn, Pill, cx } from "../ui";
 import { toBn } from "../../lib/layout";
 import { ANSWER_LETTERS, QTYPE_LABEL, chapterLabel, type BankCard, type BankQuestion, type Taxonomy } from "@/lib/question-bank/model";
 
@@ -18,36 +19,35 @@ interface Props {
 export function QuestionCard({ card, taxonomy, selected, onToggle, onEdit }: Props) {
   const first = card.questions[0];
   return (
-    <div className={`flex gap-2 rounded-xl border p-3 ${selected ? "border-primary bg-primary/5" : "border-border bg-white"}`}>
-      <input
-        type="checkbox"
-        checked={selected}
-        onChange={(e) => onToggle(e.target.checked)}
-        aria-label="বাছাই করো"
-        className="mt-1 h-4 w-4 shrink-0 accent-[var(--color-primary)]"
-      />
-      <div className="min-w-0 flex-1 space-y-2 overflow-hidden">
-        <p className="text-[11px] font-semibold text-muted">
-          {[placeText(taxonomy, first), card.sourceName].filter(Boolean).join(" · ")}
-        </p>
+    <article
+      className={cx(
+        "flex gap-3 rounded-2xl border bg-card p-4 transition-colors duration-150 ease-out",
+        selected ? "border-primary bg-primary-tint ring-2 ring-primary-soft" : "border-line hover:border-line-strong"
+      )}
+    >
+      <label className="-m-2 grid h-12 w-12 shrink-0 cursor-pointer place-items-center rounded-xl hover:bg-sunken">
+        <input type="checkbox" checked={selected} onChange={(e) => onToggle(e.target.checked)} aria-label="প্রশ্নটা বাছাই করুন" className="h-5 w-5 accent-[var(--color-primary)]" />
+      </label>
+      <div className="min-w-0 flex-1 space-y-3 overflow-hidden">
+        <p className="text-sm text-muted">{[placeText(taxonomy, first), card.sourceName].filter(Boolean).join(" · ")}</p>
         {card.kind === "group" && (
-          <div className="space-y-1 rounded-lg bg-orange-50/60 p-2">
-            <p className="text-[11px] font-bold text-orange-700">উদ্দীপক + {toBn(card.questions.length)}টা প্রশ্ন</p>
+          <div className="space-y-2 rounded-xl border border-warning-soft bg-warning-soft/40 p-3">
+            <Pill tone="warning">উদ্দীপক · {toBn(card.questions.length)}টা প্রশ্ন</Pill>
             {card.stimulus?.parts.map((p, i) => <PartImage key={i} part={p} className="max-h-48 object-contain object-left" />)}
-            {card.stimulus?.bodyText && <p className="whitespace-pre-wrap text-sm">{card.stimulus.bodyText}</p>}
+            {card.stimulus?.bodyText && <p className="whitespace-pre-wrap text-[15px] text-text">{card.stimulus.bodyText}</p>}
           </div>
         )}
         {card.questions.map((q) => (
           <QuestionRow key={q.id} q={q} onEdit={() => onEdit(q)} />
         ))}
       </div>
-    </div>
+    </article>
   );
 }
 
 function QuestionRow({ q, onEdit }: { q: BankQuestion; onEdit: () => void }) {
   return (
-    <div className="space-y-1 border-t border-border/60 pt-2 first:border-0 first:pt-0">
+    <div className="space-y-2 border-t border-line pt-3 first:border-0 first:pt-0">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1 space-y-1">
           {q.parts.map((p, i) => (
@@ -55,32 +55,26 @@ function QuestionRow({ q, onEdit }: { q: BankQuestion; onEdit: () => void }) {
           ))}
           {!q.parts.length && <QuestionText q={q} />}
         </div>
-        <button type="button" onClick={onEdit} aria-label="প্রশ্নটা ঠিক করো" className="shrink-0 rounded-lg border border-border p-1.5 hover:bg-bg-soft">
-          <Pencil className="h-3.5 w-3.5" />
-        </button>
+        <IconBtn icon={Pencil} label="প্রশ্নটা ঠিক করুন" onClick={onEdit} className="-mr-2 -mt-2" />
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="rounded-full bg-bg-soft px-2 py-0.5 text-[11px] font-bold text-text">{QTYPE_LABEL[q.qtype]}</span>
-        {q.qtype !== "CQ" && (
-          <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${q.answer !== null ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-600"}`}>
-            {q.answer !== null ? `উত্তর ${ANSWER_LETTERS[q.answer]}` : "উত্তর নেই"}
-          </span>
-        )}
-        {q.status === "DRAFT" && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700">খসড়া</span>}
+        <Pill>{QTYPE_LABEL[q.qtype]}</Pill>
+        {q.qtype !== "CQ" && <Pill tone={q.answer !== null ? "success" : "danger"}>{q.answer !== null ? `উত্তর ${ANSWER_LETTERS[q.answer]}` : "উত্তর নেই"}</Pill>}
+        {q.status === "DRAFT" && <Pill tone="warning">খসড়া</Pill>}
         <DifficultyBadge value={q.difficulty} />
         {q.boardName && (
-          <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-700">
+          <Pill tone="info">
             {q.boardName}
             {q.boardYear ? ` ${toBn(q.boardYear)}` : ""}
-          </span>
+          </Pill>
         )}
         {q.tags.map((t) => (
-          <span key={t} className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-bold text-primary">
+          <Pill key={t} tone="primary">
             {t}
-          </span>
+          </Pill>
         ))}
         {q.timesAnswered > 0 && (
-          <span className="text-[11px] text-muted">
+          <span className="text-sm text-muted">
             {toBn(q.timesAnswered)} জন উত্তর দিয়েছে, ঠিক {toBn(Math.round((q.timesCorrect / q.timesAnswered) * 100))}%
           </span>
         )}
@@ -91,12 +85,12 @@ function QuestionRow({ q, onEdit }: { q: BankQuestion; onEdit: () => void }) {
 
 function QuestionText({ q }: { q: BankQuestion }) {
   return (
-    <div className="space-y-1 text-sm text-text">
+    <div className="space-y-1 text-[15px] text-text">
       {q.questionText && <p className="whitespace-pre-wrap">{q.questionText}</p>}
       {q.qtype !== "CQ" && q.options.some(Boolean) && (
-        <ol className="grid grid-cols-2 gap-x-4 text-sm">
+        <ol className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
           {q.options.map((o, i) => (
-            <li key={i} className={q.answer === i ? "font-bold text-emerald-700" : ""}>
+            <li key={i} className={q.answer === i ? "font-semibold text-success-ink" : ""}>
               ({ANSWER_LETTERS[i]}) {o}
             </li>
           ))}

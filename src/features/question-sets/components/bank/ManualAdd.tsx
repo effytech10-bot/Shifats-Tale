@@ -1,8 +1,9 @@
 "use client";
 import React, { useState } from "react";
 import toast from "react-hot-toast";
-import { ImagePlus, Loader2, Plus, X } from "lucide-react";
+import { ImagePlus, Plus, X } from "lucide-react";
 import { Modal } from "./Modal";
+import { Btn, Check, IconBtn, cx, inputCls, textareaCls } from "../ui";
 import { PlacementPicker, type PlacementValue } from "./PlacementPicker";
 import { DifficultyPicker, TagsPicker } from "./LabelsPicker";
 import { CqEditor, Input, Section, Toggle, toAscii, trimOptions } from "./QuestionEditor";
@@ -108,8 +109,28 @@ export function ManualAdd({ taxonomy, reloadTaxonomy, initialPlace, onClose, onA
   };
 
   return (
-    <Modal title="হাতে প্রশ্ন যোগ করা" onClose={onClose} wide>
-      <div className="space-y-4">
+    <Modal
+      title="হাতে প্রশ্ন যোগ করা"
+      description="ছাপা প্রশ্নপত্রে নেই এমন সৃজনশীল বা MCQ এখানে লিখে ব্যাংকে তুলুন।"
+      onClose={onClose}
+      wide
+      footer={
+        <>
+          <div className="sm:mr-auto">
+            <Check checked={again} onChange={setAgain}>
+              সেভের পর আরেকটা যোগ করব
+            </Check>
+          </div>
+          <Btn variant="ghost" disabled={!!busy} onClick={onClose}>
+            বাতিল
+          </Btn>
+          <Btn variant="primary" icon={Plus} busy={!!busy} onClick={submit}>
+            {busy ?? "ব্যাংকে যোগ করো"}
+          </Btn>
+        </>
+      }
+    >
+      <div className="space-y-5">
         <Section label="ধরন">
           <div className="flex flex-wrap gap-1.5">
             {QTYPES.map((t) => (
@@ -124,21 +145,19 @@ export function ManualAdd({ taxonomy, reloadTaxonomy, initialPlace, onClose, onA
         </Section>
 
         <Section label={isCq ? "উদ্দীপক" : "প্রশ্ন"}>
-          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} className="w-full rounded-lg border border-border px-3 py-2 text-sm" />
+          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} aria-label={isCq ? "উদ্দীপক" : "প্রশ্ন"} className={textareaCls} />
           {image ? (
-            <div className="relative rounded-lg border border-border p-2">
+            <div className="relative rounded-2xl border border-line bg-sunken p-3 pr-14">
               <PartImage part={image} />
-              <button type="button" onClick={() => setImage(null)} aria-label="ছবি বাদ দাও" className="absolute right-1 top-1 rounded-full bg-white p-1 shadow">
-                <X className="h-4 w-4" />
-              </button>
+              <IconBtn icon={X} label="ছবি বাদ দাও" danger onClick={() => setImage(null)} className="absolute right-1 top-1" />
             </div>
           ) : (
-            <label className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-lg border border-dashed border-border px-3 py-1.5 text-sm font-semibold text-muted hover:border-primary hover:text-primary">
-              <ImagePlus className="h-4 w-4" /> ছবি দাও (ঐচ্ছিক)
+            <label className="inline-flex min-h-12 w-fit cursor-pointer items-center gap-2 rounded-xl border border-dashed border-line-strong px-4 text-[15px] font-medium text-muted transition-colors duration-150 ease-out hover:border-primary hover:text-primary focus-within:outline-2 focus-within:outline-primary sm:min-h-10">
+              <ImagePlus className="h-5 w-5" aria-hidden /> ছবি দাও (ঐচ্ছিক)
               <input
                 type="file"
                 accept="image/*"
-                className="hidden"
+                className="sr-only"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
                   if (f) void pickImage(f);
@@ -154,19 +173,20 @@ export function ManualAdd({ taxonomy, reloadTaxonomy, initialPlace, onClose, onA
             <Section label="অপশন">
               <div className="grid gap-2 sm:grid-cols-2">
                 {options.map((o, i) => (
-                  <label key={i} className="flex items-center gap-2 text-sm font-bold">
-                    {ANSWER_LETTERS[i]}
+                  <label key={i} className="flex items-center gap-2 text-base font-semibold text-text">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-sunken">{ANSWER_LETTERS[i]}</span>
                     <input
                       value={o}
+                      aria-label={`অপশন ${ANSWER_LETTERS[i]}`}
                       onChange={(e) => setOptions((list) => list.map((x, j) => (j === i ? e.target.value : x)))}
-                      className="min-w-0 flex-1 rounded-lg border border-border px-2 py-1.5 font-normal"
+                      className={cx(inputCls, "font-normal")}
                     />
                   </label>
                 ))}
               </div>
             </Section>
             <Section label="সঠিক উত্তর">
-              <div className="flex gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 {ANSWER_LETTERS.map((l, i) => (
                   <Toggle key={l} on={answer === i} onClick={() => setAnswer(answer === i ? null : i)}>
                     {l}
@@ -184,23 +204,14 @@ export function ManualAdd({ taxonomy, reloadTaxonomy, initialPlace, onClose, onA
         <Section label="ট্যাগ">
           <TagsPicker value={tags} onChange={setTags} />
         </Section>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Input label="বোর্ড বা পরীক্ষার নাম" value={boardName} onChange={setBoardName} placeholder="যেমন: ঢাকা বোর্ড" />
           <Input label="সাল" value={boardYear} onChange={setBoardYear} placeholder="যেমন: ২০২৪" />
         </div>
         <Section label="ব্যাখ্যা বা সমাধান">
-          <textarea value={explanation} onChange={(e) => setExplanation(e.target.value)} rows={2} className="w-full rounded-lg border border-border px-3 py-2 text-sm" />
+          <textarea value={explanation} onChange={(e) => setExplanation(e.target.value)} rows={2} className={textareaCls} />
         </Section>
 
-        <div className="flex flex-wrap items-center gap-3 border-t border-border pt-3">
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={again} onChange={(e) => setAgain(e.target.checked)} className="h-4 w-4" />
-            সেভের পর আরেকটা যোগ করব
-          </label>
-          <button type="button" disabled={!!busy} onClick={submit} className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} {busy ?? "ব্যাংকে যোগ করো"}
-          </button>
-        </div>
       </div>
     </Modal>
   );

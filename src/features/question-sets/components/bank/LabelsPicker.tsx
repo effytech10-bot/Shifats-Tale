@@ -1,18 +1,20 @@
 "use client";
 import React, { useState } from "react";
-import { X } from "lucide-react";
+import { Plus, X } from "lucide-react";
+import { Chip, Pill, inputCls } from "../ui";
 import { DIFFICULTIES, DIFFICULTY_LABEL, SUGGESTED_TAGS, type Difficulty } from "@/lib/question-bank/model";
 
 export function DifficultyPicker({ value, onChange, allowNone = true }: { value: Difficulty | null; onChange: (v: Difficulty | null) => void; allowNone?: boolean }) {
   return (
-    <div className="flex flex-wrap gap-1.5">
+    <div className="flex flex-wrap gap-2" role="group" aria-label="কঠিনতা">
       {allowNone && (
         <Chip on={value === null} onClick={() => onChange(null)}>
           ঠিক করা নেই
         </Chip>
       )}
       {DIFFICULTIES.map((d) => (
-        <Chip key={d} on={value === d} onClick={() => onChange(d)} tone={d}>
+        <Chip key={d} on={value === d} onClick={() => onChange(d)}>
+          <span aria-hidden className={`h-2 w-2 rounded-full ${DOT[d]}`} />
           {DIFFICULTY_LABEL[d]}
         </Chip>
       ))}
@@ -29,25 +31,33 @@ export function TagsPicker({ value, onChange }: { value: string[]; onChange: (v:
     onChange([...value, v.slice(0, 40)]);
   };
   const remove = (t: string) => onChange(value.filter((x) => x !== t));
+  const suggested = SUGGESTED_TAGS.filter((t) => !value.includes(t));
   return (
-    <div className="space-y-1.5">
-      <div className="flex flex-wrap gap-1.5">
-        {value.map((t) => (
-          <span key={t} className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary">
-            {t}
-            <button type="button" onClick={() => remove(t)} aria-label={`${t} বাদ দাও`}>
-              <X className="h-3 w-3" />
-            </button>
-          </span>
-        ))}
-        {SUGGESTED_TAGS.filter((t) => !value.includes(t)).map((t) => (
-          <button key={t} type="button" onClick={() => add(t)} className="rounded-full border border-dashed border-border px-2.5 py-1 text-xs font-semibold text-muted hover:border-primary hover:text-primary">
-            + {t}
-          </button>
-        ))}
-      </div>
+    <div className="space-y-2">
+      {value.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {value.map((t) => (
+            <span key={t} className="inline-flex min-h-9 items-center gap-1 rounded-full bg-primary-soft pl-3 pr-1 text-sm font-semibold text-primary">
+              {t}
+              <button type="button" onClick={() => remove(t)} aria-label={`${t} ট্যাগ বাদ দিন`} className="grid h-8 w-8 place-items-center rounded-full hover:bg-primary-tint">
+                <X className="h-4 w-4" aria-hidden />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      {suggested.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {suggested.map((t) => (
+            <Chip key={t} onClick={() => add(t)} className="border-dashed text-muted">
+              <Plus className="h-3.5 w-3.5" aria-hidden /> {t}
+            </Chip>
+          ))}
+        </div>
+      )}
       <input
         value={text}
+        aria-label="নিজের ট্যাগ"
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === ",") {
@@ -63,33 +73,15 @@ export function TagsPicker({ value, onChange }: { value: string[]; onChange: (v:
           }
         }}
         placeholder="নিজের ট্যাগ লিখে Enter চাপুন"
-        className="w-full rounded-lg border border-border px-3 py-1.5 text-sm"
+        className={inputCls}
       />
     </div>
   );
 }
 
-const TONE: Record<Difficulty, string> = {
-  EASY: "bg-emerald-600 text-white border-emerald-600",
-  MEDIUM: "bg-amber-500 text-white border-amber-500",
-  HARD: "bg-red-600 text-white border-red-600",
-};
-
-function Chip({ on, onClick, tone, children }: { on: boolean; onClick: () => void; tone?: Difficulty; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={on}
-      className={`rounded-full border px-3 py-1 text-xs font-bold transition ${on ? (tone ? TONE[tone] : "border-primary bg-primary text-white") : "border-border bg-white text-text hover:border-primary/60"}`}
-    >
-      {children}
-    </button>
-  );
-}
+const DOT: Record<Difficulty, string> = { EASY: "bg-success", MEDIUM: "bg-warning", HARD: "bg-danger" };
 
 export function DifficultyBadge({ value }: { value: Difficulty | null }) {
   if (!value) return null;
-  const cls = value === "EASY" ? "bg-emerald-50 text-emerald-700" : value === "MEDIUM" ? "bg-amber-50 text-amber-700" : "bg-red-50 text-red-700";
-  return <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${cls}`}>{DIFFICULTY_LABEL[value]}</span>;
+  return <Pill tone={value === "EASY" ? "success" : value === "MEDIUM" ? "warning" : "danger"}>{DIFFICULTY_LABEL[value]}</Pill>;
 }

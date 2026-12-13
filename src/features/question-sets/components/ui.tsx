@@ -1,6 +1,6 @@
 "use client";
 /**
- * Small building blocks of the question set generator, drawn from the UI kit:
+ * Small building blocks of the question bank and the set generator, drawn from the UI kit:
  * colour tokens only, 4-pt spacing, 48px touch targets on phones, 150–300ms ease-out motion.
  */
 import React, { useEffect, useId, useRef } from "react";
@@ -16,6 +16,13 @@ const BTN: Record<BtnVariant, string> = {
   danger: "bg-danger text-on-primary hover:opacity-90 disabled:opacity-50",
 };
 
+/** The button look, for a link that acts as a button. */
+export const btnCls = (variant: BtnVariant = "secondary") =>
+  cx(
+    "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 text-base font-semibold transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed sm:min-h-10 sm:text-[15px]",
+    BTN[variant]
+  );
+
 export function Btn({
   variant = "secondary",
   icon: Icon,
@@ -29,11 +36,7 @@ export function Btn({
       type="button"
       {...rest}
       disabled={rest.disabled || busy}
-      className={cx(
-        "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 text-base font-semibold transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed sm:min-h-10 sm:text-[15px]",
-        BTN[variant],
-        className
-      )}
+      className={cx(btnCls(variant), className)}
     >
       {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : Icon ? <Icon className="h-4 w-4 shrink-0" aria-hidden /> : null}
       {children}
@@ -127,6 +130,9 @@ export function Field({ label, hint, children }: { label: string; hint?: React.R
 export const inputCls =
   "min-h-12 w-full min-w-0 rounded-xl border border-line-strong bg-card px-3 text-base text-text placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-soft sm:min-h-11";
 
+export const textareaCls =
+  "w-full min-w-0 rounded-xl border border-line-strong bg-card px-3 py-2.5 text-base leading-relaxed text-text placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-soft";
+
 type Tone = "success" | "warning" | "danger" | "info" | "neutral";
 const TONE: Record<Tone, string> = {
   success: "bg-success-soft text-success-ink",
@@ -178,6 +184,11 @@ export function Skeleton({ className }: { className?: string }) {
 /** Closes on Escape, keeps focus inside, gives focus back where it was. */
 function useModal(open: boolean, onClose: () => void) {
   const box = useRef<HTMLDivElement>(null);
+  // callers pass a new function on every render; keep the latest without re-running the effect
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
   useEffect(() => {
     if (!open) return;
     const before = document.activeElement as HTMLElement | null;
@@ -186,7 +197,10 @@ function useModal(open: boolean, onClose: () => void) {
       first?.focus();
     }, 20);
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      // with a dialog over a sheet, only the one holding focus answers the keys
+      const a = document.activeElement;
+      if (box.current && a && a !== document.body && a.closest("[data-modal]") !== box.current) return;
+      if (e.key === "Escape") close.current();
       if (e.key === "Tab" && box.current) {
         const f = Array.from(box.current.querySelectorAll<HTMLElement>("button:not([disabled]), input, select, textarea, a[href]"));
         if (!f.length) return;
@@ -209,7 +223,7 @@ function useModal(open: boolean, onClose: () => void) {
       document.body.style.overflow = overflow;
       before?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
   return box;
 }
 
@@ -238,7 +252,7 @@ export function ConfirmDialog({
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-text/40 p-4 sm:items-center" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
-      <div ref={box} role="alertdialog" aria-modal="true" aria-labelledby={titleId} className="qs-pop w-full max-w-md rounded-3xl bg-card p-6 shadow-sheet">
+      <div ref={box} data-modal role="alertdialog" aria-modal="true" aria-labelledby={titleId} className="qs-pop w-full max-w-md rounded-3xl bg-card p-6 shadow-sheet">
         <h2 id={titleId} className="text-xl font-bold text-text">
           {title}
         </h2>
@@ -281,6 +295,7 @@ export function Sheet({
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-text/40 sm:items-center sm:p-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
         ref={box}
+        data-modal
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -338,5 +353,126 @@ export function Section({
         {children}
       </div>
     </section>
+  );
+}
+
+/** A small label on a card (answer, level, tag). Colour always comes with words. */
+export function Pill({ tone = "neutral", children }: { tone?: Tone | "primary"; children: React.ReactNode }) {
+  return (
+    <span className={cx("inline-flex items-center rounded-full px-2.5 py-0.5 text-sm font-semibold", tone === "primary" ? "bg-primary-soft text-primary" : TONE[tone])}>
+      {children}
+    </span>
+  );
+}
+
+/** A square icon button with a name for screen readers; 48px on phones. */
+export function IconBtn({
+  icon: Icon,
+  label,
+  danger,
+  className,
+  ...rest
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { icon: LucideIcon; label: string; danger?: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      {...rest}
+      className={cx(
+        "grid h-12 w-12 shrink-0 place-items-center rounded-xl transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40 sm:h-10 sm:w-10",
+        danger ? "text-danger hover:bg-danger-soft" : "text-muted hover:bg-sunken hover:text-text",
+        className
+      )}
+    >
+      <Icon className="h-5 w-5" aria-hidden />
+    </button>
+  );
+}
+
+/** Nothing to show yet: what this place is for and the one thing to do. */
+export function EmptyState({ icon: Icon, title, children, action }: { icon: LucideIcon; title: string; children?: React.ReactNode; action?: React.ReactNode }) {
+  return (
+    <div className="qs-rise flex flex-col items-center rounded-2xl border border-dashed border-line-strong bg-card px-6 py-12 text-center">
+      <span className="grid h-14 w-14 place-items-center rounded-full bg-primary-soft text-primary">
+        <Icon className="h-7 w-7" aria-hidden />
+      </span>
+      <h3 className="mt-4 text-lg font-bold text-text">{title}</h3>
+      {children && <div className="mt-1 max-w-md text-[15px] leading-relaxed text-muted">{children}</div>}
+      {action && <div className="mt-5 flex flex-wrap justify-center gap-2">{action}</div>}
+    </div>
+  );
+}
+
+/** A labelled drop-down where the first choice means "any". */
+export function SelectField({
+  label,
+  value,
+  options,
+  onChange,
+  any = "সব",
+  disabled,
+}: {
+  label: string;
+  value: string | null;
+  options: [string, string][];
+  onChange: (v: string | null) => void;
+  /** the "all" choice; null leaves it out */
+  any?: string | null;
+  disabled?: boolean;
+}) {
+  return (
+    <Field label={label}>
+      {(id) => (
+        <select id={id} value={value ?? ""} disabled={disabled} onChange={(e) => onChange(e.target.value || null)} className={cx(inputCls, "disabled:bg-sunken disabled:text-muted")}>
+          {any !== null && <option value="">{any}</option>}
+          {options.map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
+        </select>
+      )}
+    </Field>
+  );
+}
+
+/** Tabs of one page; scrolls sideways on phones. */
+export function Tabs<T extends string>({
+  value,
+  tabs,
+  onChange,
+  label,
+}: {
+  value: T;
+  tabs: { id: T; label: string; icon?: LucideIcon; badge?: string; disabled?: boolean }[];
+  onChange: (t: T) => void;
+  label: string;
+}) {
+  return (
+    <div role="tablist" aria-label={label} className="-mx-1 flex gap-1 overflow-x-auto border-b border-line px-1">
+      {tabs.map(({ id, label: l, icon: Icon, badge, disabled }) => {
+        const on = id === value;
+        return (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={on}
+            disabled={disabled}
+            onClick={() => onChange(id)}
+            className={cx(
+              "relative inline-flex min-h-12 shrink-0 items-center gap-2 px-4 text-base font-semibold transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-40",
+              on ? "text-primary" : "text-muted hover:text-text"
+            )}
+          >
+            {Icon && <Icon className="h-5 w-5" aria-hidden />}
+            {l}
+            {badge && <span className="rounded-full bg-sunken px-2 text-sm text-text">{badge}</span>}
+            <span aria-hidden className={cx("absolute inset-x-2 -bottom-px h-[3px] rounded-full transition-colors duration-220", on ? "bg-primary" : "bg-transparent")} />
+          </button>
+        );
+      })}
+    </div>
   );
 }

@@ -310,11 +310,13 @@ export function TeacherSidebar({ className, onLinkClick, adminMode = "coaching" 
 
           const [hrefPath, hrefQuery] = (item.href || "").split("?");
           const hrefTab = hrefQuery ? new URLSearchParams(hrefQuery).get("tab") : null;
-          // links that open one tab of a page (?tab=...) are active only on that tab
+          // links that open one tab of a page (?tab=...) are active only on that tab;
+          // the question bank link also covers that page's other tabs (upload, exams), all but the generator
+          const tabNow = searchParams.get("tab");
           const isActive = item.href === "/teacher"
             ? pathname === "/teacher"
             : hrefTab
-              ? pathname === hrefPath && searchParams.get("tab") === hrefTab
+              ? pathname === hrefPath && (tabNow === hrefTab || (hrefTab === "bank" && tabNow !== "generate"))
               : (item.href && (pathname === item.href || pathname.startsWith(item.href + "/")));
 
           return (

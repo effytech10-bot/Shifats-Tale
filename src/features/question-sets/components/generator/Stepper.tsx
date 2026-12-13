@@ -1,7 +1,7 @@
 "use client";
 import React from "react";
 import { Check } from "lucide-react";
-import { cx } from "./ui";
+import { cx } from "../ui";
 import type { Step } from "@/lib/question-sets/generator";
 
 const STEPS: { id: Step; label: string }[] = [

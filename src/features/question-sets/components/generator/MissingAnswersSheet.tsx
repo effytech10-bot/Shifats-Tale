@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import { bn } from "@/lib/question-sets/generator";
 import { OPTIONS, type Answer, type BankItem, type GeneratedSet } from "../../lib/types";
 import { PartImage } from "../PartImage";
-import { Btn, Sheet, cx } from "./ui";
+import { Btn, Sheet, cx } from "../ui";
 
 export function MissingAnswersSheet({
   open,

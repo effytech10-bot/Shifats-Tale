@@ -1,0 +1,73 @@
+/**
+ * Joining a paper made by the question set generator to an exam's OMR settings.
+ * Plain data and zod only, shared by the server action, the screen and the tests.
+ */
+import { z } from "zod";
+import { ROLL_DIGIT_OPTIONS } from "@/lib/omr/roll";
+import { MAX_QUESTIONS, type OmrConfigInput } from "@/lib/omr/validation";
+
+/** The OMR sheet's set bubbles are ক খ গ ঘ, so the paper's sets use the same names in the same order. */
+export const SET_LABELS = ["ক", "খ", "গ", "ঘ"] as const;
+export const ANSWER_LETTERS = ["ক", "খ", "গ", "ঘ"] as const;
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const keyLetter = z.enum(["ক", "খ", "গ", "ঘ", ""]);
+
+export const linkPaperSchema = z
+  .object({
+    examId: z.string().regex(UUID_RE, "Exam not found."),
+    title: z.string().trim().min(1, "Give the paper a name.").max(120),
+    institution: z.string().trim().max(120).default(""),
+    subject: z.string().trim().max(80).default(""),
+    className: z.string().trim().max(40).default(""),
+    /** one array per set (ক খ গ ঘ in order), each entry ক খ গ ঘ or '' when no answer was given */
+    answerKeys: z.array(z.array(keyLetter).min(1).max(MAX_QUESTIONS)).min(1).max(4),
+    rollDigits: z
+      .number()
+      .int()
+      .refine((d) => (ROLL_DIGIT_OPTIONS as readonly number[]).includes(d), "Roll digits must be 3, 4 or 5"),
+    marksPerQuestion: z.number().positive().max(100),
+    negativeMarks: z.number().min(0).max(100),
+  })
+  .superRefine((v, ctx) => {
+    const n = v.answerKeys[0]?.length ?? 0;
+    if (v.answerKeys.some((k) => k.length !== n)) {
+      ctx.addIssue({ code: "custom", path: ["answerKeys"], message: "Every set must have the same number of questions." });
+    }
+    if (v.answerKeys.every((k) => k.every((a) => a === ""))) {
+      ctx.addIssue({ code: "custom", path: ["answerKeys"], message: "Give the answers first: no question has an answer." });
+    }
+  });
+
+export type LinkPaperInput = z.input<typeof linkPaperSchema>;
+
+/** ক খ গ ঘ → 0-3 as the OMR bridge grades them; a question with no answer is not counted (null). */
+export function lettersToOmrKey(key: readonly string[]): (number | null)[] {
+  return key.map((a) => {
+    const i = (ANSWER_LETTERS as readonly string[]).indexOf(a);
+    return i >= 0 ? i : null;
+  });
+}
+
+/** The OMR settings for an exam from a generated paper. Scanning opens at once. */
+export function omrConfigFromPaper(v: z.output<typeof linkPaperSchema>): OmrConfigInput {
+  return {
+    questionCount: v.answerKeys[0].length,
+    setCount: v.answerKeys.length,
+    rollDigits: v.rollDigits,
+    marksPerQuestion: v.marksPerQuestion,
+    negativeMarks: v.negativeMarks,
+    answerKeys: v.answerKeys.map(lettersToOmrKey),
+    scanningOpen: true,
+  };
+}
+
+/** R2 key of a paper's PDF; the database only accepts keys of this shape. */
+export function paperKey(examId: string, stamp: number): string {
+  return `question-sets/${examId.toLowerCase()}/paper-${stamp}.pdf`;
+}
+
+export function isPaperKeyFor(examId: string, key: string): boolean {
+  return new RegExp(`^question-sets/${examId.toLowerCase()}/paper-[0-9]{10,16}\\.pdf$`).test(key);
+}

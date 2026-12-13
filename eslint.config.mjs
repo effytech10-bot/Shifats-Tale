@@ -11,6 +11,19 @@ const eslintConfig = defineConfig([
       "@typescript-eslint/no-unused-vars": "off"
     }
   },
+  {
+    // The question set generator was ported from the Effy demo, which lints it with these rules off.
+    // Its pages are canvas data URLs, so next/image does not apply.
+    files: ["src/features/question-sets/**/*.{ts,tsx}"],
+    rules: {
+      "@next/next/no-img-element": "off",
+      "react-hooks/set-state-in-effect": "off",
+      "react-hooks/refs": "off",
+      "react-hooks/preserve-manual-memoization": "off",
+      "react-hooks/immutability": "off",
+      "react-hooks/purity": "off",
+    }
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

@@ -72,6 +72,8 @@ interface Props {
   partFullMarks?: { mcq: number; cq: number } | null;
   /** Students whose MCQ mark came from an OMR scan. */
   omrStudentIds?: string[];
+  /** Students whose CQ mark came from a scanned CQ strip. */
+  cqStripStudentIds?: string[];
   /** OMR scans of this exam that wait on the teacher (unknown roll, on hold). */
   scanIssueCount?: number;
   /** Students with more than one scan (a rescan, or two sheets with the same roll). */
@@ -86,6 +88,7 @@ export function ResultsManager({
   initialMode,
   partFullMarks = null,
   omrStudentIds = [],
+  cqStripStudentIds = [],
   scanIssueCount = 0,
   duplicateStudentCount = 0,
 }: Props) {
@@ -109,6 +112,7 @@ export function ResultsManager({
     [partFullMarks, initialResults]
   );
   const omrStudents = useMemo(() => new Set(omrStudentIds), [omrStudentIds]);
+  const cqStripStudents = useMemo(() => new Set(cqStripStudentIds), [cqStripStudentIds]);
 
   // Filter and Search states
   const [searchTerm, setSearchTerm] = useState("");
@@ -776,6 +780,7 @@ export function ResultsManager({
                     {splitMode && (
                       <td className="px-4 py-3">
                         {mode === "EDIT" ? (
+                          <div className="flex items-center gap-2">
                           <input
                             id={`cq-${student.studentId}`}
                             type="number"
@@ -790,9 +795,16 @@ export function ResultsManager({
                             aria-label={`CQ marks for ${student.fullName}`}
                             className="w-20 px-2 py-1.5 text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-accent focus:border-accent disabled:bg-gray-100 disabled:text-gray-400 font-medium"
                           />
+                          {cqStripStudents.has(student.studentId) && (
+                            <span title="From the scanned CQ strip" className="rounded px-1.5 py-0.5 text-[10px] font-bold bg-pink-50 text-pink-700">Strip</span>
+                          )}
+                          </div>
                         ) : (
                           <span className="font-medium text-gray-700">
                             {isAbsent || student.record?.cqMarks === null || student.record?.cqMarks === undefined ? "-" : student.record?.cqMarks}
+                            {!isAbsent && cqStripStudents.has(student.studentId) && (
+                              <span title="From the scanned CQ strip" className="ml-1.5 rounded px-1.5 py-0.5 text-[10px] font-bold bg-pink-50 text-pink-700">Strip</span>
+                            )}
                           </span>
                         )}
                       </td>

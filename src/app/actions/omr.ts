@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireTeacher } from "@/lib/auth-guards";
 import { createAuditLog } from "@/lib/audit";
-import { omrConfigSchema, uuidLike, type OmrConfigInput } from "@/lib/omr/validation";
+import { cqConfigSchema, omrConfigSchema, uuidLike, type OmrConfigInput } from "@/lib/omr/validation";
 import {
   formatPairingCode,
   generatePairingCode,
@@ -17,6 +17,7 @@ import {
   writeResult,
 } from "@/lib/omr/service";
 import { saveExamOmrConfig } from "@/lib/omr/config";
+import { loadExamWithCq, saveExamCqConfig, writeCqResult } from "@/lib/omr/cq-service";
 import { gradeOmrAnswers, type OmrAnswer } from "@/lib/omr/grading";
 
 type ActionResult<T = unknown> = { success: true; data?: T; message?: string } | { success: false; message: string };
@@ -59,6 +60,35 @@ export async function saveOmrConfigAction(examId: string, input: OmrConfigInput)
     });
     revalidateExam(examId);
     return { success: true, data: { regraded } };
+  } catch (err) {
+    return fail(errorMessage(err));
+  }
+}
+
+/** Turns CQ answer-script strips on for an exam, or changes their roll digits / scanning. */
+export async function saveCqStripConfigAction(
+  examId: string,
+  input: { rollDigits: number; scanningOpen: boolean }
+): Promise<ActionResult> {
+  try {
+    const { profile } = await requireTeacher();
+    if (!uuidLike.safeParse(examId).success) return fail("Exam not found.");
+    const parsed = cqConfigSchema.safeParse(input);
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Check the CQ strip settings.");
+    const admin = createAdminClient();
+    const saved = await saveExamCqConfig(admin, examId, parsed.data);
+    if (!saved.ok) return fail(saved.message);
+    await createAuditLog({
+      actorProfileId: profile.id,
+      action: saved.old ? "OMR_CQ_CONFIG_UPDATED" : "OMR_CQ_CONFIG_CREATED",
+      entityType: "omr_cq_configs",
+      entityId: examId,
+      oldValue: saved.old ?? null,
+      newValue: saved.row,
+    });
+    revalidateExam(examId);
+    revalidatePath(`/teacher/exams/${examId}/omr/cq-strip`);
+    return { success: true };
   } catch (err) {
     return fail(errorMessage(err));
   }
@@ -130,6 +160,7 @@ export async function assignScanAction(scanId: string, studentId: string): Promi
     const admin = createAdminClient();
     const scan = await loadScan(admin, scanId);
     if (!scan) return fail("Scan not found.");
+    if (scan.kind === "CQ") return await assignCqScan(admin, profile.id, scan, studentId);
     const exam = await loadExamWithConfig(admin, scan.exam_id);
     if (!exam) return fail("Exam not found.");
     if (exam.status === "RESULT_PUBLISHED") return fail("Results are published. Withdraw them first.");
@@ -176,6 +207,47 @@ export async function assignScanAction(scanId: string, studentId: string): Promi
   } catch (err) {
     return fail(errorMessage(err));
   }
+}
+
+/** A CQ strip scan: its marks go into the student's CQ part as read. */
+async function assignCqScan(
+  admin: ReturnType<typeof createAdminClient>,
+  actorProfileId: string,
+  scan: any,
+  studentId: string
+): Promise<ActionResult> {
+  const exam = await loadExamWithCq(admin, scan.exam_id);
+  if (!exam) return fail("This exam has no CQ strip any more.");
+  if (exam.status === "RESULT_PUBLISHED") return fail("Results are published. Withdraw them first.");
+  const student = (await loadBatchStudents(admin, exam.batch_id)).find((s) => s.studentId === studentId);
+  if (!student) return fail("That student has no active enrollment in this exam's batch.");
+  const marks = Number(scan.score ?? 0);
+
+  await admin
+    .from("omr_scans")
+    .update({ student_id: student.studentId, enrollment_id: student.enrollmentId })
+    .eq("id", scan.id);
+  const written = await writeCqResult(admin, exam, scan.id, student, marks);
+  if (!written.ok) {
+    revalidateExam(exam.id);
+    return fail(
+      written.reason === "OVER_CQ_FULL"
+        ? `CQ ${marks} is more than this exam's CQ full marks (${exam.cqFullMarks}). Check the strip.`
+        : written.reason === "OVER_TOTAL"
+          ? `CQ ${marks} plus this student's MCQ marks would be more than the exam's total. Check the marks on the results sheet first.`
+          : "Could not write the result. Try again."
+    );
+  }
+  await createAuditLog({
+    actorProfileId,
+    action: "OMR_SCAN_ASSIGNED",
+    entityType: "omr_scans",
+    entityId: scan.id,
+    oldValue: { kind: "CQ", status: scan.status, student_id: scan.student_id, roll: scan.roll },
+    newValue: { student_id: student.studentId, cq_marks: marks },
+  });
+  revalidateExam(exam.id);
+  return { success: true };
 }
 
 /** Writes a held scan (e.g. an older scan, or one held for a missing key) into the result. */

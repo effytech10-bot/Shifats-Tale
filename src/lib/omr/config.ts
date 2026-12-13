@@ -44,6 +44,7 @@ export async function saveExamOmrConfig(admin: Admin, examId: string, v: OmrConf
       .from("omr_scans")
       .select("id", { count: "exact", head: true })
       .eq("exam_id", examId)
+      .eq("kind", "MCQ")
       .neq("status", "DISCARDED");
     const sheetChanged =
       old.question_count !== v.questionCount || old.set_count !== v.setCount || old.roll_digits !== v.rollDigits;

@@ -50,7 +50,7 @@ export async function listLinkableExamsAction(): Promise<ActionResult<{ exams: L
     const [{ data: configs }, { data: scans }, { data: papers }] = ids.length
       ? await Promise.all([
           admin.from("omr_exam_configs").select("exam_id, question_count, set_count, roll_digits").in("exam_id", ids),
-          admin.from("omr_scans").select("exam_id").in("exam_id", ids).neq("status", "DISCARDED"),
+          admin.from("omr_scans").select("exam_id").in("exam_id", ids).eq("kind", "MCQ").neq("status", "DISCARDED"),
           admin.from("question_set_papers").select("exam_id").in("exam_id", ids),
         ])
       : [{ data: [] }, { data: [] }, { data: [] }];
@@ -267,7 +267,7 @@ export async function listQuestionSetPapersAction(): Promise<ActionResult<{ pape
     const ids = (data ?? []).map((p: any) => p.exam_id);
     const [{ data: scans }, { data: configs }] = ids.length
       ? await Promise.all([
-          admin.from("omr_scans").select("exam_id, status").in("exam_id", ids).neq("status", "DISCARDED"),
+          admin.from("omr_scans").select("exam_id, status").in("exam_id", ids).eq("kind", "MCQ").neq("status", "DISCARDED"),
           admin.from("omr_exam_configs").select("exam_id, scanning_open").in("exam_id", ids),
         ])
       : [{ data: [] }, { data: [] }];
@@ -360,6 +360,7 @@ export async function questionSetResultsAction(examId: string): Promise<ActionRe
         .from("omr_scans")
         .select("roll, set_index, status, status_reason, student_id, correct_count, wrong_count, blank_count, invalid_count, scanned_at")
         .eq("exam_id", examId)
+        .eq("kind", "MCQ")
         .neq("status", "DISCARDED")
         .order("received_at", { ascending: false })
         .limit(2000),

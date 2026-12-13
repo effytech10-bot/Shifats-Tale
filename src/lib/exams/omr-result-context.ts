@@ -8,7 +8,10 @@ import { splitFullMarks } from "./mark-parts";
  */
 export interface OmrResultContext {
   partFullMarks: { mcq: number; cq: number } | null;
+  /** Students whose MCQ part came from an OMR sheet scan. */
   omrStudentIds: string[];
+  /** Students whose CQ part came from a CQ strip scan. */
+  cqStripStudentIds: string[];
   /** Unknown roll, or on hold for a reason other than a newer scan. */
   scanIssueCount: number;
   /** Students with more than one scan: a rescan, or two sheets with the same roll. */
@@ -22,7 +25,7 @@ export async function loadOmrResultContext(supabase: any, examId: string, totalM
     supabase.from("omr_exam_configs").select("question_count, marks_per_question").eq("exam_id", examId).maybeSingle(),
     supabase
       .from("omr_scans")
-      .select("student_id, status, status_reason")
+      .select("student_id, status, status_reason, kind")
       .eq("exam_id", examId)
       .in("status", ["APPLIED", "UNMATCHED", "HELD"]),
   ]);
@@ -33,6 +36,8 @@ export interface ScanSummaryRow {
   student_id: string | null;
   status: string;
   status_reason: string | null;
+  /** MCQ (OMR sheet) or CQ (strip); rows without it are MCQ. */
+  kind?: string | null;
 }
 
 export function summarizeOmrScans(
@@ -44,7 +49,11 @@ export function summarizeOmrScans(
     totalMarks,
     config ? { questionCount: Number(config.question_count), marksPerQuestion: Number(config.marks_per_question) } : null
   );
-  const omrStudentIds = scans.filter((s) => s.status === "APPLIED" && s.student_id).map((s) => s.student_id as string);
+  const kindOf = (s: ScanSummaryRow) => (s.kind === "CQ" ? "CQ" : "MCQ");
+  const appliedOf = (kind: string) =>
+    scans.filter((s) => s.status === "APPLIED" && s.student_id && kindOf(s) === kind).map((s) => s.student_id as string);
+  const omrStudentIds = appliedOf("MCQ");
+  const cqStripStudentIds = appliedOf("CQ");
   const scanIssueCount = scans.filter(
     (s) => s.status === "UNMATCHED" || (s.status === "HELD" && !DUPLICATE_REASONS.includes(s.status_reason ?? ""))
   ).length;
@@ -52,10 +61,15 @@ export function summarizeOmrScans(
   for (const s of scans) {
     if (!s.student_id || s.status === "UNMATCHED") continue;
     if (s.status === "HELD" && !DUPLICATE_REASONS.includes(s.status_reason ?? "")) continue;
-    perStudent.set(s.student_id, (perStudent.get(s.student_id) ?? 0) + 1);
+    // A sheet and a strip of one student are not a duplicate; two of one kind are.
+    const key = `${kindOf(s)}:${s.student_id}`;
+    perStudent.set(key, (perStudent.get(key) ?? 0) + 1);
   }
-  const duplicateStudentCount = [...perStudent.values()].filter((n) => n > 1).length;
-  return { partFullMarks, omrStudentIds, scanIssueCount, duplicateStudentCount };
+  const duplicates = new Set(
+    [...perStudent.entries()].filter(([, n]) => n > 1).map(([key]) => key.slice(key.indexOf(":") + 1))
+  );
+  const duplicateStudentCount = duplicates.size;
+  return { partFullMarks, omrStudentIds, cqStripStudentIds, scanIssueCount, duplicateStudentCount };
 }
 
 /** An exam_results row as the results sheet holds it. */

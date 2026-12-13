@@ -20,6 +20,8 @@ export interface ScanRow {
   hasStudent: boolean;
   scannedAt: string;
   deviceName: string | null;
+  /** MCQ = an OMR answer sheet, CQ = a CQ answer-script strip (score = marks read). */
+  kind?: "MCQ" | "CQ";
 }
 
 const SET_LABELS = ["ক", "খ", "গ", "ঘ"];
@@ -34,6 +36,7 @@ const REASON_TEXT: Record<string, string> = {
   REPLACED_BY_NEWER_SCAN:
     "Replaced by a newer scan of this roll. A rescan? Discard this one. Another student's sheet? Choose that student.",
   OVER_TOTAL: "MCQ + the student's CQ marks would pass the exam total; check the CQ marks, then use this scan",
+  OVER_CQ_FULL: "The marks read are more than this exam's CQ full marks; check the strip, then fix the mark on the results sheet",
   APPLY_FAILED: "Could not write the result",
 };
 
@@ -84,11 +87,27 @@ function Row({
         </td>
       )}
       <td className="px-3 py-2 font-mono font-bold">{scan.roll}</td>
-      <td className="px-3 py-2">{scan.setIndex === null ? "-" : SET_LABELS[scan.setIndex]}</td>
+      <td className="px-3 py-2">
+        {scan.kind === "CQ" ? (
+          <span title="CQ answer-script strip" className="rounded px-1.5 py-0.5 text-[10px] font-bold bg-pink-50 text-pink-700">
+            CQ strip
+          </span>
+        ) : scan.setIndex === null ? (
+          "-"
+        ) : (
+          SET_LABELS[scan.setIndex]
+        )}
+      </td>
       <td className="px-3 py-2">{scan.score === null ? "-" : scan.score}</td>
       <td className="px-3 py-2">
         <span className={`rounded-md px-2 py-0.5 text-xs font-bold ${STATUS_STYLE[scan.status]}`}>{STATUS_TEXT[scan.status]}</span>
-        {scan.reason && <p className="mt-1 text-xs text-muted">{REASON_TEXT[scan.reason] ?? scan.reason}</p>}
+        {scan.reason && (
+          <p className="mt-1 text-xs text-muted">
+            {scan.kind === "CQ" && scan.reason === "OVER_TOTAL"
+              ? "CQ + the student's MCQ marks would pass the exam total; check the MCQ marks, then use this strip"
+              : REASON_TEXT[scan.reason] ?? scan.reason}
+          </p>
+        )}
       </td>
       <td className="px-3 py-2 text-xs">{scan.studentLabel ?? "-"}</td>
       <td className="px-3 py-2 text-xs text-muted">

@@ -22,7 +22,11 @@ export type ScanReason =
   | "NEWER_SCAN_EXISTS"
   | "REPLACED_BY_NEWER_SCAN"
   | "OVER_TOTAL"
+  | "OVER_CQ_FULL"
   | "APPLY_FAILED";
+
+/** MCQ = an OMR answer sheet; CQ = a CQ answer-script strip (roll + marks). */
+export type ScanKind = "MCQ" | "CQ";
 
 /** Why a scan was refused outright (not stored). */
 export type ScanRejection = "INVALID" | "EXAM_NOT_FOUND" | "SCANNING_CLOSED" | "SERVER_ERROR";
@@ -66,8 +70,8 @@ export interface ExamWithConfig {
   };
 }
 
-const CLOSED_EXAM_STATUSES = ["ARCHIVED", "CANCELLED"];
-const RESULT_DRAFT_FROM = ["DRAFT", "SCHEDULED", "COMPLETED"];
+export const CLOSED_EXAM_STATUSES = ["ARCHIVED", "CANCELLED"];
+export const RESULT_DRAFT_FROM = ["DRAFT", "SCHEDULED", "COMPLETED"];
 
 // -------------------------------------------------------------------------
 // Device auth
@@ -97,7 +101,7 @@ export async function authenticateDevice(admin: Admin, authorization: string | n
 // Loading exams and students
 // -------------------------------------------------------------------------
 
-function toNumber(v: unknown): number {
+export function toNumber(v: unknown): number {
   return typeof v === "number" ? v : Number(v);
 }
 
@@ -148,7 +152,7 @@ export async function loadBatchStudents(admin: Admin, batchId: string): Promise<
 // Scans
 // -------------------------------------------------------------------------
 
-function outcomeFromRow(row: any, studentName: string | null, maxScore: number | null): ScanOutcome {
+export function outcomeFromRow(row: any, studentName: string | null, maxScore: number | null): ScanOutcome {
   return {
     clientScanId: row.client_scan_id,
     ok: true,
@@ -162,7 +166,7 @@ function outcomeFromRow(row: any, studentName: string | null, maxScore: number |
   };
 }
 
-async function studentNameOf(admin: Admin, studentId: string | null): Promise<string | null> {
+export async function studentNameOf(admin: Admin, studentId: string | null): Promise<string | null> {
   if (!studentId) return null;
   const { data } = await admin
     .from("student_profiles")
@@ -275,6 +279,7 @@ export async function processScan(ctx: ScanContext, device: OmrDevice, raw: unkn
 
   const row = {
     exam_id: exam.id,
+    kind: "MCQ",
     device_id: device.id,
     client_scan_id: item.clientScanId,
     roll,
@@ -333,11 +338,20 @@ function maxScoreOf(exam: ExamWithConfig, setIndex: number | null): number | nul
   return key.filter((k) => k !== null && k !== undefined).length * exam.config.marks_per_question;
 }
 
-async function hasNewerScan(admin: Admin, examId: string, studentId: string, scannedAt: string, exceptId?: string) {
+/** Whether a newer scan of the same kind is already in this student's result. */
+export async function hasNewerScan(
+  admin: Admin,
+  examId: string,
+  studentId: string,
+  scannedAt: string,
+  exceptId?: string,
+  kind: ScanKind = "MCQ"
+) {
   let q = admin
     .from("omr_scans")
     .select("id")
     .eq("exam_id", examId)
+    .eq("kind", kind)
     .eq("student_id", studentId)
     .eq("status", "APPLIED")
     .gt("scanned_at", scannedAt)
@@ -404,6 +418,7 @@ export async function writeResult(
     .from("omr_scans")
     .update({ status: "HELD", status_reason: "REPLACED_BY_NEWER_SCAN" })
     .eq("exam_id", exam.id)
+    .eq("kind", "MCQ")
     .eq("student_id", student.studentId)
     .eq("status", "APPLIED")
     .neq("id", scanId);
@@ -500,6 +515,7 @@ export async function regradeExamScans(admin: Admin, exam: ExamWithConfig): Prom
     .from("omr_scans")
     .select("id, set_index, answers, status, status_reason, student_id, enrollment_id, scanned_at")
     .eq("exam_id", exam.id)
+    .eq("kind", "MCQ")
     .neq("status", "DISCARDED")
     .order("scanned_at", { ascending: true });
   if (error) throw new Error(`Could not load scans: ${error.message}`);

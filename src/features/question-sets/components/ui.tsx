@@ -16,6 +16,13 @@ const BTN: Record<BtnVariant, string> = {
   danger: "bg-danger text-on-primary hover:opacity-90 disabled:opacity-50",
 };
 
+/** The button look, for a link that acts as a button. */
+export const btnCls = (variant: BtnVariant = "secondary") =>
+  cx(
+    "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 text-base font-semibold transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed sm:min-h-10 sm:text-[15px]",
+    BTN[variant]
+  );
+
 export function Btn({
   variant = "secondary",
   icon: Icon,
@@ -29,11 +36,7 @@ export function Btn({
       type="button"
       {...rest}
       disabled={rest.disabled || busy}
-      className={cx(
-        "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 text-base font-semibold transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed sm:min-h-10 sm:text-[15px]",
-        BTN[variant],
-        className
-      )}
+      className={cx(btnCls(variant), className)}
     >
       {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : Icon ? <Icon className="h-4 w-4 shrink-0" aria-hidden /> : null}
       {children}

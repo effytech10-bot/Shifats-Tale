@@ -154,8 +154,13 @@ export async function linkQuestionSetPaperAction(input: LinkPaperInput): Promise
       paper_key: null,
       created_by: profile.id,
     };
-    let { error } = await admin.from("question_set_papers").upsert({ ...paper, question_ids: v.questionIds }, { onConflict: "exam_id" });
-    // before the question_ids column is added the paper is still kept, only without its questions
+    const setQuestionIds = v.setQuestionIds.length ? v.setQuestionIds : null;
+    let { error } = await admin
+      .from("question_set_papers")
+      .upsert({ ...paper, question_ids: v.questionIds, set_question_ids: setQuestionIds }, { onConflict: "exam_id" });
+    // Before the newer columns are added the paper is still kept, only with
+    // less: first without each set's question order, then without its questions.
+    if (error && isMissingColumn(error)) ({ error } = await admin.from("question_set_papers").upsert({ ...paper, question_ids: v.questionIds }, { onConflict: "exam_id" }));
     if (error && isMissingColumn(error)) ({ error } = await admin.from("question_set_papers").upsert(paper, { onConflict: "exam_id" }));
     if (error) {
       return fail(

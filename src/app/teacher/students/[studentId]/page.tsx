@@ -19,7 +19,8 @@ import {
   BookOpen,
   Plus,
   CreditCard,
-  Edit2
+  Edit2,
+  Award
 } from "lucide-react";
 import { formatCurrency } from "@/lib/currency";
 
@@ -183,6 +184,13 @@ export default async function TeacherStudentDetailsPage({ params }: PageProps) {
             >
               <ArrowLeft className="h-4 w-4" />
               <span>Back to Students</span>
+            </Link>
+            <Link
+              href={`/teacher/students/${studentId}/results`}
+              className="px-4 py-2 border border-border/80 bg-white hover:bg-slate-50 text-xs font-bold text-primary rounded-xl transition-all flex items-center gap-1.5"
+            >
+              <Award className="h-4 w-4" />
+              <span>ফলাফল</span>
             </Link>
             <Link
               href={`/teacher/students/${studentId}/edit`}

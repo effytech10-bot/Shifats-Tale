@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { ResultsManager } from "./results/results-manager";
 import { loadOmrResultContext, toResultRecord } from "@/lib/exams/omr-result-context";
 import Link from "next/link";
-import { ArrowLeft, ScanLine } from "lucide-react";
+import { ArrowLeft, BarChart3, ScanLine } from "lucide-react";
 import { ExamListActions } from "@/components/dashboard/exam-list-actions";
 
 interface PageProps {
@@ -87,6 +87,13 @@ export default async function ExamDetailsPage({ params }: PageProps) {
           >
             <ScanLine className="h-4 w-4" />
             OMR sheet
+          </Link>
+          <Link
+            href={`/teacher/exams/${examId}/analysis`}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-1.5 text-xs font-bold text-primary hover:bg-bg-soft"
+          >
+            <BarChart3 className="h-4 w-4" />
+            প্রশ্ন বিশ্লেষণ
           </Link>
           <ExamListActions examId={examId} examName={exam.name} status={exam.status} />
         </div>

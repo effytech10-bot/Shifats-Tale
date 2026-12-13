@@ -6,6 +6,7 @@ import { createAuditLog } from "@/lib/audit";
 import { createNotificationForProfile } from "@/lib/notifications";
 import { examSchema } from "@/lib/validations/exams";
 import { calculateGrade, calculatePassFailStatus, calculateCompetitionRanks } from "@/lib/exams/grading";
+import { partsProblem, totalFromParts, type MarkParts } from "@/lib/exams/mark-parts";
 import { revalidatePath } from "next/cache";
 
 async function assertActiveTeacher() {
@@ -445,6 +446,9 @@ export async function saveDraftResultsAction(
     enrollmentId: string;
     attendanceStatus: "PRESENT" | "ABSENT";
     obtainedMarks: number | null;
+    /** Set on exams whose sheet splits MCQ and CQ; the total is then their sum. */
+    mcqMarks?: number | null;
+    cqMarks?: number | null;
     remarks?: string;
   }>
 ) {
@@ -472,10 +476,15 @@ export async function saveDraftResultsAction(
       const attendanceStatus = res.attendanceStatus;
       let obtainedMarks = res.obtainedMarks;
       let grade: string | null = null;
+      let parts: MarkParts = { mcq: res.mcqMarks ?? null, cq: res.cqMarks ?? null };
 
       if (attendanceStatus === "ABSENT") {
         obtainedMarks = null;
+        parts = { mcq: null, cq: null };
       } else {
+        const problem = partsProblem(parts, Number(exam.total_marks));
+        if (problem) throw new Error(problem);
+        obtainedMarks = totalFromParts(parts, obtainedMarks);
         if (obtainedMarks !== null) {
           if (obtainedMarks < 0) {
             throw new Error(`Obtained marks cannot be negative for student.`);
@@ -494,6 +503,8 @@ export async function saveDraftResultsAction(
         enrollment_id: res.enrollmentId,
         attendance_status: attendanceStatus,
         obtained_marks: obtainedMarks,
+        mcq_marks: parts.mcq,
+        cq_marks: parts.cq,
         grade,
         remarks: res.remarks || null,
       };

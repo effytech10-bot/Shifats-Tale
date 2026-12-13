@@ -4,6 +4,7 @@ import { resolveAuthenticatedDestination } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
 import { DashboardPageHeader } from "@/components/dashboard/dashboard-page-header";
 import { ResultsManager } from "./results-manager";
+import { loadOmrResultContext, toResultRecord } from "@/lib/exams/omr-result-context";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 
@@ -71,6 +72,9 @@ export default async function ExamResultsEntryPage({ params }: PageProps) {
     console.error("Failed to fetch existing results for sheet:", resultsError);
   }
 
+  // OMR: MCQ/CQ split, scan-filled MCQ, and scans waiting on the teacher.
+  const omr = await loadOmrResultContext(supabase, examId, Number(exam.total_marks));
+
   // Map to flat types
   const studentsList = (enrollments || [])
     .map((enr: any) => {
@@ -87,13 +91,8 @@ export default async function ExamResultsEntryPage({ params }: PageProps) {
     })
     .filter(Boolean) as any[];
 
-  const initialResultsList = (results || []).map((r) => ({
-    studentId: r.student_id,
-    enrollmentId: r.enrollment_id,
-    attendanceStatus: r.attendance_status as any,
-    obtainedMarks: r.obtained_marks !== null ? Number(r.obtained_marks) : null,
-    remarks: r.remarks || "",
-  }));
+  const initialResultsList = (results || []).map(toResultRecord);
+
 
   return (
     <div className="space-y-8">
@@ -117,6 +116,10 @@ export default async function ExamResultsEntryPage({ params }: PageProps) {
         students={studentsList}
         initialResults={initialResultsList}
         initialMode="EDIT"
+        partFullMarks={omr.partFullMarks}
+        omrStudentIds={omr.omrStudentIds}
+        scanIssueCount={omr.scanIssueCount}
+        duplicateStudentCount={omr.duplicateStudentCount}
       />
     </div>
   );

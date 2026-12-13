@@ -29,8 +29,11 @@ const REASON_TEXT: Record<string, string> = {
   AMBIGUOUS_ROLL: "More than one student has this roll",
   NO_ANSWER_KEY: "No answer key for this set yet",
   RESULTS_PUBLISHED: "Results were already published",
-  NEWER_SCAN_EXISTS: "A newer scan of this student is in the result",
-  REPLACED_BY_NEWER_SCAN: "Replaced by a newer scan of this student",
+  NEWER_SCAN_EXISTS:
+    "A newer scan of this roll is in the result. A rescan? Discard this one. Another student's sheet? Choose that student.",
+  REPLACED_BY_NEWER_SCAN:
+    "Replaced by a newer scan of this roll. A rescan? Discard this one. Another student's sheet? Choose that student.",
+  OVER_TOTAL: "MCQ + the student's CQ marks would pass the exam total; check the CQ marks, then use this scan",
   APPLY_FAILED: "Could not write the result",
 };
 

@@ -27,7 +27,7 @@ import {
   titleKindOf,
 } from "@/lib/question-sets/generator";
 import { AnswerKeyTable } from "./AnswerKeyTable";
-import { Btn, Card, Check, Chip, ConfirmDialog, Field, Notice, Section, Segmented, Sheet, Skeleton, StatusChip, cx, inputCls } from "./ui";
+import { Btn, Card, Check, Chip, ConfirmDialog, Field, Notice, Section, Segmented, Sheet, Skeleton, StatusChip, cx, inputCls } from "../ui";
 import type { BuildState } from "./GeneratorFlow";
 import type { LinkedPaper } from "./FinishStep";
 

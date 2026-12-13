@@ -22,7 +22,7 @@ import { download, pagesToPdf, printPages } from "../../lib/output";
 import type { BankItem, ExamConfig, GeneratedSet } from "../../lib/types";
 import { AnswerKeyTable } from "./AnswerKeyTable";
 import { fileBase } from "./ArrangeStep";
-import { Btn, Card, Notice, Segmented, Skeleton, cx, inputCls } from "./ui";
+import { Btn, Card, Notice, Segmented, Skeleton, cx, inputCls } from "../ui";
 
 export interface LinkedPaper {
   examId: string;

@@ -1,7 +1,8 @@
 "use client";
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import toast from "react-hot-toast";
-import { Plus, Check, X, Loader2 } from "lucide-react";
+import { Plus, Check, X } from "lucide-react";
+import { IconBtn, cx, inputCls } from "../ui";
 import { saveTaxonomyNodeAction } from "@/app/actions/question-bank";
 import { TAXONOMY_LABEL, chapterLabel, type Taxonomy, type TaxonomyLevel, type TaxonomyNode } from "@/lib/question-bank/model";
 
@@ -42,7 +43,7 @@ export function PlacementPicker({ taxonomy, value, onChange, onAdded, allowAdd =
   };
 
   return (
-    <div className={`grid gap-3 ${compact ? "grid-cols-2 lg:grid-cols-4" : "grid-cols-2"}`}>
+    <div className={cx("grid gap-3", compact ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4" : "grid-cols-1 sm:grid-cols-2")}>
       <Level level="class" nodes={taxonomy?.classes ?? []} value={value.classId} any={any} parentId={null} disabled={!taxonomy} onSelect={set} onAdded={onAdded} allowAdd={allowAdd} />
       <Level level="subject" nodes={subjects} value={value.subjectId} any={any} parentId={value.classId} disabled={!value.classId} onSelect={set} onAdded={onAdded} allowAdd={allowAdd} />
       <Level
@@ -111,21 +112,22 @@ function Level({
     setNo("");
   };
 
+  const selectId = useId();
   return (
-    <div className="grid min-w-0 gap-1 text-xs font-bold text-muted">
-      <div className="flex items-center justify-between">
-        <span>{label}</span>
+    <div className="grid min-w-0 gap-1.5">
+      <div className="flex min-h-6 items-center justify-between gap-2">
+        <label htmlFor={selectId} className="text-sm font-semibold text-muted">
+          {label}
+        </label>
         {allowAdd && !disabled && !adding && (level !== "class" ? !!parentId : true) && (
-          <button type="button" onClick={() => setAdding(true)} className="inline-flex items-center gap-0.5 text-primary hover:underline">
-            <Plus className="h-3 w-3" /> নতুন
+          <button type="button" onClick={() => setAdding(true)} className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-primary hover:bg-primary-tint">
+            <Plus className="h-4 w-4" aria-hidden /> নতুন
           </button>
         )}
       </div>
       {adding ? (
         <div className="flex gap-1">
-          {level === "chapter" && (
-            <input value={no} onChange={(e) => setNo(e.target.value)} placeholder="নং" className="w-12 rounded-lg border border-border px-2 py-2 text-sm font-medium text-text" />
-          )}
+          {level === "chapter" && <input value={no} onChange={(e) => setNo(e.target.value)} placeholder="নং" aria-label="অধ্যায় নম্বর" className={cx(inputCls, "w-16 px-2")} />}
           <input
             autoFocus
             value={name}
@@ -135,22 +137,14 @@ function Level({
               if (e.key === "Escape") setAdding(false);
             }}
             placeholder={`নতুন ${label}-এর নাম`}
-            className="min-w-0 flex-1 rounded-lg border border-border px-2 py-2 text-sm font-medium text-text"
+            aria-label={`নতুন ${label}-এর নাম`}
+            className={inputCls}
           />
-          <button type="button" disabled={busy} onClick={add} aria-label="যোগ করো" className="rounded-lg bg-primary px-2 text-white disabled:opacity-50">
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-          </button>
-          <button type="button" onClick={() => setAdding(false)} aria-label="বাদ দাও" className="rounded-lg border border-border px-2">
-            <X className="h-4 w-4" />
-          </button>
+          <IconBtn icon={Check} label={`${label} যোগ করুন`} disabled={busy || !name.trim()} onClick={add} className="bg-primary text-on-primary hover:bg-primary-dark hover:text-on-primary" />
+          <IconBtn icon={X} label="বাদ দিন" onClick={() => setAdding(false)} />
         </div>
       ) : (
-        <select
-          value={value ?? ""}
-          disabled={disabled}
-          onChange={(e) => onSelect(level, e.target.value || null)}
-          className="w-full min-w-0 rounded-lg border border-border bg-white px-2 py-2 text-sm font-medium text-text disabled:bg-bg-soft disabled:text-muted"
-        >
+        <select id={selectId} value={value ?? ""} disabled={disabled} onChange={(e) => onSelect(level, e.target.value || null)} className={cx(inputCls, "disabled:bg-sunken disabled:text-muted")}>
           <option value="">{any}</option>
           {nodes.map((n) => (
             <option key={n.id} value={n.id}>

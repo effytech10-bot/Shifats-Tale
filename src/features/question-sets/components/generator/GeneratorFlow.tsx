@@ -34,7 +34,7 @@ import { PickStep } from "./PickStep";
 import { ArrangeStep } from "./ArrangeStep";
 import { FinishStep, type LinkedPaper } from "./FinishStep";
 import { MissingAnswersSheet } from "./MissingAnswersSheet";
-import { ConfirmDialog } from "./ui";
+import { ConfirmDialog } from "../ui";
 
 export interface QMeta {
   chapterId: string | null;

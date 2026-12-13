@@ -2,7 +2,7 @@
 import React from "react";
 import { answerGrid, bn } from "@/lib/question-sets/generator";
 import type { GeneratedSet } from "../../lib/types";
-import { cx } from "./ui";
+import { cx } from "../ui";
 
 /** The answer key as a grid: a row per question, a column per set, "?" where no answer is given. */
 export function AnswerKeyTable({ sets, compact }: { sets: Pick<GeneratedSet, "code" | "answers">[]; compact?: boolean }) {

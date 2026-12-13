@@ -33,7 +33,7 @@ import {
   type Level,
   type Mix,
 } from "@/lib/question-sets/generator";
-import { Btn, Card, Check as CheckBox, Chip, ConfirmDialog, Field, Notice, Segmented, Skeleton, cx, inputCls } from "./ui";
+import { Btn, Card, Check as CheckBox, Chip, ConfirmDialog, Field, Notice, Segmented, Skeleton, cx, inputCls } from "../ui";
 import type { RecentMap, QMeta } from "./GeneratorFlow";
 
 interface Props {

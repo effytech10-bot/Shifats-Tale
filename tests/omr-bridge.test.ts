@@ -32,6 +32,8 @@ test("roll is the last N digits of the student code", () => {
   assert.strictEqual(rollFromStudentCode("ST27002", 3), "002");
   assert.strictEqual(rollFromStudentCode("ST27002", 4), "7002");
   assert.strictEqual(rollFromStudentCode("ST27002", 5), "27002");
+  assert.strictEqual(rollFromStudentCode("ST27002", 6), "027002");
+  assert.strictEqual(rollFromStudentCode("2026123456", 6), "123456");
   assert.strictEqual(rollFromStudentCode("ST-2026-000123", 3), "123");
   assert.strictEqual(rollFromStudentCode("ST7", 3), "007");
   assert.strictEqual(rollFromStudentCode("NODIGITS", 3), null);
@@ -118,7 +120,9 @@ test("OMR settings must have one key per set, sized to the question count", () =
   assert.strictEqual(omrConfigSchema.safeParse(base).success, true);
   assert.strictEqual(omrConfigSchema.safeParse({ ...base, setCount: 3 }).success, false);
   assert.strictEqual(omrConfigSchema.safeParse({ ...base, answerKeys: [[0, 1], [3, null, 1]] }).success, false);
-  assert.strictEqual(omrConfigSchema.safeParse({ ...base, rollDigits: 6 }).success, false);
+  assert.strictEqual(omrConfigSchema.safeParse({ ...base, rollDigits: 6 }).success, true);
+  assert.strictEqual(omrConfigSchema.safeParse({ ...base, rollDigits: 7 }).success, false);
+  assert.strictEqual(omrConfigSchema.safeParse({ ...base, rollDigits: 2 }).success, false);
   assert.strictEqual(omrConfigSchema.safeParse({ ...base, negativeMarks: 2 }).success, false);
   assert.strictEqual(omrConfigSchema.safeParse({ ...base, answerKeys: [[0, 1, 4], [3, null, 1]] }).success, false);
 });
@@ -190,4 +194,17 @@ test("one set means no set code, and roll width follows the digit count", () => 
   assert.deepStrictEqual(roll[0].bubbles[0].center, { x: 26, y: 60 });
   assert.strictEqual(one.groups.filter((g) => g.kind === "question").length, 25);
   assert.strictEqual(toBanglaNumber(40), "৪০");
+});
+
+test("a 6-digit roll fits on the sheet beside the set code", () => {
+  const l = buildSheetLayout(sheetConfigForExam({ questionCount: 40, rollDigits: 6, setCount: 4 }));
+  const roll = l.groups.filter((g) => g.kind === "roll");
+  assert.strictEqual(roll.length, 6);
+  // 6 digits: frame 42 mm wide (20 to 62), the set code frame starts 4 mm later.
+  assert.deepStrictEqual(roll[0].bubbles[0].center, { x: 26, y: 60 });
+  assert.deepStrictEqual(roll[5].bubbles[9].center, { x: 56, y: 105 });
+  assert.deepStrictEqual(l.frames[1], { x: 20, y: 50, w: 42, h: 59 });
+  assert.deepStrictEqual(l.frames[2], { x: 66, y: 50, w: 22, h: 59 });
+  assert.strictEqual(normalizeScannedRoll("123456", 6), "123456");
+  assert.strictEqual(normalizeScannedRoll("1234567", 6), null);
 });

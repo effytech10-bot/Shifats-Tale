@@ -17,7 +17,7 @@ export const omrConfigSchema = z
     rollDigits: z
       .number()
       .int()
-      .refine((d) => (ROLL_DIGIT_OPTIONS as readonly number[]).includes(d), "Roll digits must be 3, 4 or 5"),
+      .refine((d) => (ROLL_DIGIT_OPTIONS as readonly number[]).includes(d), "Roll digits must be 3, 4, 5 or 6"),
     marksPerQuestion: z.number().positive().max(100),
     negativeMarks: z.number().min(0).max(100),
     answerKeys: z.array(z.array(keyEntry).max(MAX_QUESTIONS)).min(1).max(4),

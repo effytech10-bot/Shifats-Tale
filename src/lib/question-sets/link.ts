@@ -26,7 +26,7 @@ export const linkPaperSchema = z
     rollDigits: z
       .number()
       .int()
-      .refine((d) => (ROLL_DIGIT_OPTIONS as readonly number[]).includes(d), "রোল ৩, ৪ বা ৫ ডিজিটের হতে হবে।"),
+      .refine((d) => (ROLL_DIGIT_OPTIONS as readonly number[]).includes(d), "রোল ৩ থেকে ৬ ডিজিটের হতে হবে।"),
     marksPerQuestion: z.number().positive().max(100),
     negativeMarks: z.number().min(0).max(100),
     /** the bank questions on the paper, so the generator can show which were used lately */

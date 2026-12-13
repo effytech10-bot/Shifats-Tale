@@ -55,7 +55,8 @@ test("a paper is refused when its sets differ in length, nothing is answered, or
   const base = { examId: EXAM, title: "x", rollDigits: 3, marksPerQuestion: 1, negativeMarks: 0 };
   assert.strictEqual(linkPaperSchema.safeParse({ ...base, answerKeys: [["ক", "খ"], ["ক"]] }).success, false);
   assert.strictEqual(linkPaperSchema.safeParse({ ...base, answerKeys: [["", ""]] }).success, false);
-  assert.strictEqual(linkPaperSchema.safeParse({ ...base, answerKeys: [["ক"]], rollDigits: 6 }).success, false);
+  assert.strictEqual(linkPaperSchema.safeParse({ ...base, answerKeys: [["ক"]], rollDigits: 6 }).success, true);
+  assert.strictEqual(linkPaperSchema.safeParse({ ...base, answerKeys: [["ক"]], rollDigits: 7 }).success, false);
   assert.strictEqual(linkPaperSchema.safeParse({ ...base, answerKeys: [["A"]] }).success, false);
   assert.strictEqual(linkPaperSchema.safeParse({ ...base, answerKeys: [["ক"], ["খ"], ["গ"], ["ঘ"], ["ক"]] }).success, false);
   assert.strictEqual(linkPaperSchema.safeParse({ ...base, examId: "nope", answerKeys: [["ক"]] }).success, false);
@@ -255,4 +256,29 @@ test("a scan from a student who bubbled 4-digit roll on a 3-digit exam is refuse
   });
   assert.strictEqual(r.ok, false);
   assert.strictEqual(db.rows("exam_results").length, 0);
+});
+
+test("a paper is matched to an exam by subject and class, and a clash is named", async () => {
+  const { matchPaperToExam } = await import("../src/lib/question-sets/exam-match");
+  const physics = { subject: "পদার্থবিজ্ঞান ১ম পত্র", className: "HSC" };
+  const chem = matchPaperToExam(physics, { name: "Chemical Changes Part-01", subjectName: null, batchName: "HSC 2027" });
+  assert.deepStrictEqual(chem.subject, { paper: "পদার্থবিজ্ঞান", exam: "রসায়ন" });
+  assert.strictEqual(chem.className, null);
+  assert.strictEqual(chem.agrees, false);
+
+  const ok = matchPaperToExam(physics, { name: "Vector CT", subjectName: "Physics", batchName: "HSC 2027" });
+  assert.strictEqual(ok.subject, null);
+  assert.strictEqual(ok.agrees, true);
+
+  // higher math is not plain math, and a name with no known subject claims nothing
+  const hm = matchPaperToExam({ subject: "উচ্চতর গণিত", className: "" }, { name: "সাধারণ গণিত মডেল টেস্ট", subjectName: null, batchName: "" });
+  assert.deepStrictEqual(hm.subject, { paper: "উচ্চতর গণিত", exam: "গণিত" });
+  const none = matchPaperToExam(physics, { name: "Weekly test 3", subjectName: null, batchName: "Batch A" });
+  assert.strictEqual(none.subject, null);
+  assert.strictEqual(none.agrees, false);
+
+  const cls = matchPaperToExam({ subject: "রসায়ন", className: "SSC" }, { name: "Chemistry", subjectName: null, batchName: "HSC 2026" });
+  assert.deepStrictEqual(cls.className, { paper: "এসএসসি", exam: "এইচএসসি" });
+  // "ict" inside another word is not ICT
+  assert.strictEqual(matchPaperToExam({ subject: "ICT", className: "" }, { name: "dictation", subjectName: null, batchName: "" }).subject, null);
 });

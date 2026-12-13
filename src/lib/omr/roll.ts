@@ -2,11 +2,11 @@
  * Roll numbers on OMR sheets.
  *
  * A student's roll is the last `digits` digits of their student code
- * (ST27002 -> 002 with 3 digits, 27002 with 5). Rolls are only compared
+ * (ST27002 -> 002 with 3 digits, 27002 with 5, 027002 with 6). Rolls are only compared
  * within one exam's batch, so two students elsewhere may share a roll.
  */
 
-export const ROLL_DIGIT_OPTIONS = [3, 4, 5] as const;
+export const ROLL_DIGIT_OPTIONS = [3, 4, 5, 6] as const;
 export type RollDigits = (typeof ROLL_DIGIT_OPTIONS)[number];
 export const DEFAULT_ROLL_DIGITS: RollDigits = 3;
 
@@ -71,7 +71,7 @@ export function checkRolls(students: RollStudent[], digits: number): RollCheck {
   return { collisions, noRoll, byRoll };
 }
 
-/** Smallest digit option with no clashes, or null if even 5 digits clash. */
+/** Smallest digit option with no clashes, or null if even 6 digits clash. */
 export function suggestRollDigits(students: RollStudent[]): RollDigits | null {
   for (const d of ROLL_DIGIT_OPTIONS) {
     if (checkRolls(students, d).collisions.length === 0) return d;

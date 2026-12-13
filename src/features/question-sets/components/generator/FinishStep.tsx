@@ -18,11 +18,13 @@ import {
   type RollOptionInfo,
 } from "@/app/actions/question-sets";
 import { bn, bnNum, fullMarksOf, isBankId, omrProblems } from "@/lib/question-sets/generator";
+import { matchPaperToExam, type ExamMatch } from "@/lib/question-sets/exam-match";
+import { ROLL_DIGIT_OPTIONS } from "@/lib/omr/roll";
 import { download, pagesToPdf, printPages } from "../../lib/output";
 import type { BankItem, ExamConfig, GeneratedSet } from "../../lib/types";
 import { AnswerKeyTable } from "./AnswerKeyTable";
 import { fileBase } from "./ArrangeStep";
-import { Btn, Card, Notice, Segmented, Skeleton, cx, inputCls } from "../ui";
+import { Btn, Card, Check, Notice, Segmented, Skeleton, cx, inputCls } from "../ui";
 
 export interface LinkedPaper {
   examId: string;
@@ -218,6 +220,8 @@ function LinkExamCard({
   const [rollDigits, setRollDigits] = useState(3);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** the teacher said yes to joining a paper to an exam whose subject or class looks different */
+  const [mismatchOk, setMismatchOk] = useState(false);
 
   const load = () => {
     setLoadError(null);
@@ -227,6 +231,19 @@ function LinkExamCard({
   useEffect(load, []);
 
   const exam = exams?.find((e) => e.id === examId) ?? null;
+  const paperSubject = cfg.subject || items.find((it) => it.subject)?.subject || "";
+  const paperClass = cfg.className || items.find((it) => it.className)?.className || "";
+  const matches = useMemo(() => {
+    const m = new Map<string, ExamMatch>();
+    for (const e of exams ?? []) m.set(e.id, matchPaperToExam({ subject: paperSubject, className: paperClass, title: cfg.title }, e));
+    return m;
+  }, [exams, paperSubject, paperClass, cfg.title]);
+  const clashOf = (id: string) => {
+    const m = matches.get(id);
+    return m && (m.subject || m.className) ? m : null;
+  };
+  const clash = exam ? clashOf(exam.id) : null;
+  useEffect(() => setMismatchOk(false), [examId]);
   useEffect(() => {
     setRolls(null);
     if (!examId) return;
@@ -253,11 +270,17 @@ function LinkExamCard({
   const chosenRoll = rolls?.options.find((o) => o.digits === rollDigits);
 
   const q = query.trim().toLowerCase();
-  const filtered = (exams ?? []).filter((e) => !q || `${e.name} ${e.batchName} ${e.subjectName ?? ""}`.toLowerCase().includes(q));
+  // exams that look like this paper's subject and class first, ones that look different last
+  const rank = (id: string) => (matches.get(id)?.agrees ? 0 : clashOf(id) ? 2 : 1);
+  const filtered = (exams ?? [])
+    .filter((e) => !q || `${e.name} ${e.batchName} ${e.subjectName ?? ""}`.toLowerCase().includes(q))
+    .map((e, i) => ({ e, i }))
+    .sort((a, b) => rank(a.e.id) - rank(b.e.id) || a.i - b.i)
+    .map((x) => x.e);
   const visible = showAll || q ? filtered : filtered.slice(0, 5);
 
   const link = async () => {
-    if (!exam || busy || problems.length) return;
+    if (!exam || busy || problems.length || (clash && !mismatchOk)) return;
     setError(null);
     setBusy(true);
     try {
@@ -423,6 +446,11 @@ function LinkExamCard({
                     <span className="block text-sm text-muted">
                       {[e.batchName, e.subjectName, e.examDate, `পূর্ণমান ${bn(e.totalMarks)}`, on && rolls ? `${bn(rolls.students)} জন ছাত্র` : null].filter(Boolean).join(" · ")}
                     </span>
+                    {clashOf(e.id) && (
+                      <span className="mt-1 flex items-center gap-1 text-sm font-medium text-danger-ink">
+                        <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden /> {clashText(clashOf(e.id)!)}
+                      </span>
+                    )}
                     {e.hasPaper && <span className="mt-1 block text-sm font-medium text-warning-ink">আগের প্রশ্নপত্র আছে, বদলে যাবে</span>}
                   </span>
                 </button>
@@ -438,6 +466,15 @@ function LinkExamCard({
 
           {exam && (
             <div className="space-y-4 border-t border-line pt-4">
+              {clash && (
+                <Notice tone="danger" icon={AlertTriangle}>
+                  <span className="block font-semibold">ঠিক পরীক্ষা তো? {clashText(clash)}</span>
+                  <span className="mt-1 block">ভুল পরীক্ষায় যুক্ত করলে ছাত্রদের নম্বর অন্য পরীক্ষার উত্তরে মিলবে। অন্য পরীক্ষা বাছুন, অথবা নিশ্চিত হলে নিচে টিক দিন।</span>
+                  <Check checked={mismatchOk} onChange={setMismatchOk}>
+                    জেনেশুনে এই পরীক্ষাতেই যুক্ত করব
+                  </Check>
+                </Notice>
+              )}
               <div className="space-y-2">
                 <p className="text-sm font-semibold text-muted">রোল কয় ডিজিট</p>
                 <Segmented
@@ -445,7 +482,7 @@ function LinkExamCard({
                   value={rollDigits}
                   disabled={sheetLocked}
                   onChange={setRollDigits}
-                  options={[3, 4, 5].map((d) => ({ value: d, label: bn(d) }))}
+                  options={ROLL_DIGIT_OPTIONS.map((d) => ({ value: d, label: bn(d) }))}
                 />
                 {chosenRoll && chosenRoll.clashes > 0 ? (
                   <p className="text-sm font-medium text-warning-ink">
@@ -491,11 +528,18 @@ function LinkExamCard({
               {error}
             </Notice>
           )}
-          <Btn variant="primary" className="w-full" busy={busy} disabled={!exam || overTotal || lockedMismatch} onClick={link}>
+          <Btn variant="primary" className="w-full" busy={busy} disabled={!exam || overTotal || lockedMismatch || (!!clash && !mismatchOk)} onClick={link}>
             {busy ? "যুক্ত করছি…" : "যুক্ত করুন ও স্ক্যান চালু করুন"}
           </Btn>
         </>
       )}
     </Card>
   );
+}
+
+function clashText(m: ExamMatch): string {
+  const parts: string[] = [];
+  if (m.subject) parts.push(`প্রশ্নপত্র ${m.subject.paper}-এর, পরীক্ষাটা ${m.subject.exam}-এর মনে হচ্ছে`);
+  if (m.className) parts.push(`প্রশ্নপত্র ${m.className.paper}-এর, পরীক্ষার ব্যাচ ${m.className.exam}-এর মনে হচ্ছে`);
+  return `${parts.join("; ")}।`;
 }

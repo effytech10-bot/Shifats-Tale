@@ -97,7 +97,7 @@ export interface RollOptionInfo {
   noRoll: number;
 }
 
-/** How the batch's student codes work as rolls of 3, 4 or 5 digits. */
+/** How the batch's student codes work as rolls of 3 to 6 digits. */
 export async function examRollOptionsAction(
   examId: string
 ): Promise<ActionResult<{ students: number; options: RollOptionInfo[]; suggested: number | null }>> {

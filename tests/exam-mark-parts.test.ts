@@ -4,6 +4,7 @@ import { FakeDb } from "./helpers/fake-supabase";
 import { partsProblem, splitFullMarks, sumParts, totalFromParts } from "../src/lib/exams/mark-parts";
 import { authenticateDevice, processScan, regradeExamScans, loadExamWithConfig, ScanContext } from "../src/lib/omr/service";
 import { generateDeviceToken, sha256Hex } from "../src/lib/omr/tokens";
+import { summarizeOmrScans, toResultRecord } from "../src/lib/exams/omr-result-context";
 
 const EXAM = "33333333-3333-4333-8333-333333333333";
 const BATCH = "44444444-4444-4444-8444-444444444444";
@@ -163,4 +164,22 @@ test("a scan that would take MCQ + CQ past the total is held, and the result is 
   assert.strictEqual(rahim.mcq_marks, 30);
   assert.strictEqual(rahim.obtained_marks, 50);
   assert.strictEqual(db.rows("omr_scans")[0].status, "APPLIED");
+});
+
+test("the results sheet is told about unknown rolls, held scans and students scanned twice", () => {
+  const ctx = summarizeOmrScans(50, { question_count: "10", marks_per_question: "3.00" }, [
+    { student_id: "a", status: "APPLIED", status_reason: null },
+    { student_id: "a", status: "HELD", status_reason: "REPLACED_BY_NEWER_SCAN" },
+    { student_id: "b", status: "APPLIED", status_reason: null },
+    { student_id: null, status: "UNMATCHED", status_reason: "NO_STUDENT" },
+    { student_id: "c", status: "HELD", status_reason: "OVER_TOTAL" },
+  ]);
+  assert.deepStrictEqual(ctx.partFullMarks, { mcq: 30, cq: 20 });
+  assert.deepStrictEqual(ctx.omrStudentIds, ["a", "b"]);
+  assert.strictEqual(ctx.scanIssueCount, 2);
+  assert.strictEqual(ctx.duplicateStudentCount, 1);
+  assert.strictEqual(summarizeOmrScans(50, null, []).partFullMarks, null);
+
+  const row = toResultRecord({ student_id: "a", enrollment_id: "e", attendance_status: "PRESENT", obtained_marks: "45.00", mcq_marks: "27.00", cq_marks: null, remarks: null });
+  assert.deepStrictEqual(row, { studentId: "a", enrollmentId: "e", attendanceStatus: "PRESENT", obtainedMarks: 45, mcqMarks: 27, cqMarks: null, remarks: "" });
 });

@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { resolveAuthenticatedDestination } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
 import { ResultsManager } from "./results/results-manager";
+import { loadOmrResultContext, toResultRecord } from "@/lib/exams/omr-result-context";
 import Link from "next/link";
 import { ArrowLeft, ScanLine } from "lucide-react";
 import { ExamListActions } from "@/components/dashboard/exam-list-actions";
@@ -65,13 +66,9 @@ export default async function ExamDetailsPage({ params }: PageProps) {
     enrollmentStatus: enr.status,
   }));
 
-  const initialResults = (results || []).map((r: any) => ({
-    studentId: r.student_id,
-    enrollmentId: r.enrollment_id,
-    attendanceStatus: r.attendance_status,
-    obtainedMarks: r.obtained_marks,
-    remarks: r.remarks,
-  }));
+  const initialResults = (results || []).map(toResultRecord);
+  const omr = await loadOmrResultContext(supabase, examId, Number(exam.total_marks));
+
 
   return (
     <div className="space-y-4">
@@ -101,6 +98,10 @@ export default async function ExamDetailsPage({ params }: PageProps) {
         students={studentsList} 
         initialResults={initialResults} 
         initialMode="VIEW"
+        partFullMarks={omr.partFullMarks}
+        omrStudentIds={omr.omrStudentIds}
+        scanIssueCount={omr.scanIssueCount}
+        duplicateStudentCount={omr.duplicateStudentCount}
       />
     </div>
   );

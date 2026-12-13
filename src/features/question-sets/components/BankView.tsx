@@ -1,8 +1,8 @@
 "use client";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import {
-  Loader2,
+  X,
   Shuffle,
   Trash2,
   Library,
@@ -22,6 +22,7 @@ import { ManualAdd } from "./bank/ManualAdd";
 import { ImportOld } from "./bank/ImportOld";
 import { TaxonomyManager } from "./bank/TaxonomyManager";
 import { Modal } from "./bank/Modal";
+import { Btn, Card, Chip, ConfirmDialog, EmptyState, IconBtn, SelectField, Skeleton, cx, inputCls } from "./ui";
 import { EMPTY_PLACEMENT, PlacementPicker, type PlacementValue } from "./bank/PlacementPicker";
 import { DifficultyPicker, TagsPicker } from "./bank/LabelsPicker";
 import { cardsToItems } from "../lib/cloud";
@@ -105,6 +106,7 @@ export function BankView({ refreshKey, taxonomy, reloadTaxonomy, onUse, onUpload
   const [dialog, setDialog] = useState<Dialog>(null);
   const [working, setWorking] = useState(false);
   const [oldCount, setOldCount] = useState(0);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const loadSeq = useRef(0);
 
   const query = useCallback(
@@ -225,10 +227,10 @@ export function BankView({ refreshKey, taxonomy, reloadTaxonomy, onUse, onUpload
 
   const removeSelected = async () => {
     if (!selIds.length) return;
-    if (!window.confirm(`${toBn(selIds.length)}টা প্রশ্ন ব্যাংক থেকে একেবারে মুছে যাবে। মুছবেন?`)) return;
     setWorking(true);
     const res = await deleteQuestionsAction(selIds);
     setWorking(false);
+    setConfirmDelete(false);
     if (!res.success) {
       toast.error(res.message);
       return;
@@ -239,7 +241,6 @@ export function BankView({ refreshKey, taxonomy, reloadTaxonomy, onUse, onUpload
     refresh();
   };
 
-  const totalInBank = taxonomy ? taxonomy.classes.reduce((s, c) => s + c.questionCount, 0) : null;
   const tagOptions = useMemo(() => {
     const set = new Set<string>(SUGGESTED_TAGS);
     shown.forEach((c) => c.questions.forEach((q) => q.tags.forEach((t) => set.add(t))));
@@ -247,32 +248,51 @@ export function BankView({ refreshKey, taxonomy, reloadTaxonomy, onUse, onUpload
     return Array.from(set);
   }, [shown, filters.tag]);
 
+  const activeFilters = [
+    filters.place.classId,
+    filters.chapterNone,
+    filters.qtype,
+    filters.difficulty,
+    filters.status,
+    filters.tag,
+    filters.uploadId,
+    filters.search,
+  ].filter(Boolean).length;
+  const bulkOff = !sel.size || working;
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 font-bengali">
+      {/* ways to add questions */}
+      <div className="flex flex-wrap gap-2">
+        <Btn variant="primary" icon={Plus} onClick={() => setDialog({ kind: "add" })}>
+          হাতে প্রশ্ন যোগ
+        </Btn>
+        <Btn icon={FolderInput} onClick={onUpload}>
+          প্রশ্নপত্র আপলোড
+        </Btn>
+        <Btn icon={FolderTree} onClick={() => setDialog({ kind: "tree" })}>
+          শ্রেণি, বিষয়, অধ্যায় সাজানো
+        </Btn>
+        {oldCount > 0 && (
+          <Btn icon={Download} onClick={() => setDialog({ kind: "import" })}>
+            পুরনো {toBn(oldCount)}টা প্রশ্ন আনো
+          </Btn>
+        )}
+      </div>
+
       {/* what to show */}
-      <div className="space-y-3 rounded-2xl border border-border bg-white p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm font-bold text-text">
-            <Library className="mr-1 inline h-4 w-4 text-primary" />
-            প্রশ্ন ব্যাংক{totalInBank !== null && ` · মোট ${toBn(totalInBank)}টা প্রশ্ন`}
-          </p>
-          <div className="ml-auto flex flex-wrap gap-2">
-            <SmallButton onClick={() => setDialog({ kind: "add" })} icon={Plus}>
-              হাতে প্রশ্ন যোগ
-            </SmallButton>
-            <SmallButton onClick={onUpload} icon={FolderInput}>
-              প্রশ্নপত্র আপলোড
-            </SmallButton>
-            <SmallButton onClick={() => setDialog({ kind: "tree" })} icon={FolderTree}>
-              শ্রেণি-বিষয়-অধ্যায় সাজানো
-            </SmallButton>
-            {oldCount > 0 && (
-              <SmallButton onClick={() => setDialog({ kind: "import" })} icon={Download}>
-                পুরনো {toBn(oldCount)}টা প্রশ্ন আনো
-              </SmallButton>
-            )}
-          </div>
-        </div>
+      <Card className="space-y-4 p-4 sm:p-5">
+        <label className="relative block">
+          <span className="sr-only">প্রশ্নের লেখায় খুঁজুন</span>
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-muted" aria-hidden />
+          <input
+            type="search"
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            placeholder="প্রশ্নের লেখায় খুঁজুন"
+            className={cx(inputCls, "pl-11")}
+          />
+        </label>
         <PlacementPicker
           taxonomy={taxonomy}
           value={filters.place}
@@ -282,116 +302,154 @@ export function BankView({ refreshKey, taxonomy, reloadTaxonomy, onUse, onUpload
           forFilter
           compact
         />
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-          <Select label="ধরন" value={filters.qtype} options={QTYPES.map((t) => [t, QTYPE_LABEL[t]])} onChange={(v) => setFilters((f) => ({ ...f, qtype: v as QType | null }))} />
-          <Select label="কঠিনতা" value={filters.difficulty} options={DIFFICULTIES.map((d) => [d, DIFFICULTY_LABEL[d]])} onChange={(v) => setFilters((f) => ({ ...f, difficulty: v as Difficulty | null }))} />
-          <Select label="অবস্থা" value={filters.status} options={STATUSES.map((s) => [s, STATUS_LABEL[s]])} onChange={(v) => setFilters((f) => ({ ...f, status: v as QStatus | null }))} />
-          <Select label="ট্যাগ" value={filters.tag} options={tagOptions.map((t) => [t, t])} onChange={(tag) => setFilters((f) => ({ ...f, tag }))} />
-          <Select
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <SelectField label="ধরন" value={filters.qtype} options={QTYPES.map((t) => [t, QTYPE_LABEL[t]])} onChange={(v) => setFilters((f) => ({ ...f, qtype: v as QType | null }))} />
+          <SelectField label="কঠিনতা" value={filters.difficulty} options={DIFFICULTIES.map((d) => [d, DIFFICULTY_LABEL[d]])} onChange={(v) => setFilters((f) => ({ ...f, difficulty: v as Difficulty | null }))} />
+          <SelectField label="অবস্থা" value={filters.status} options={STATUSES.map((st) => [st, STATUS_LABEL[st]])} onChange={(v) => setFilters((f) => ({ ...f, status: v as QStatus | null }))} />
+          <SelectField label="ট্যাগ" value={filters.tag} options={tagOptions.map((t) => [t, t])} onChange={(tag) => setFilters((f) => ({ ...f, tag }))} />
+          <SelectField
             label="কোন প্রশ্নপত্র থেকে"
             value={filters.uploadId}
             options={uploads.map((u) => [u.id, `${u.sourceName} (${toBn(u.questionCount)})`])}
             onChange={(uploadId) => setFilters((f) => ({ ...f, uploadId }))}
           />
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="relative min-w-0 flex-1">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted" />
-            <input value={searchText} onChange={(e) => setSearchText(e.target.value)} placeholder="প্রশ্নের লেখায় খুঁজুন" className="w-full rounded-lg border border-border py-2 pl-8 pr-3 text-sm" />
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={filters.chapterNone}
-              onChange={(e) => setFilters((f) => ({ ...f, chapterNone: e.target.checked, place: { ...f.place, chapterId: null, topicId: null } }))}
-              className="h-4 w-4"
-            />
+        <div className="flex flex-wrap items-center gap-2">
+          <Chip
+            on={filters.chapterNone}
+            onClick={() => setFilters((f) => ({ ...f, chapterNone: !f.chapterNone, place: { ...f.place, chapterId: null, topicId: null } }))}
+          >
             শুধু অধ্যায় ঠিক না হওয়াগুলো
-          </label>
+          </Chip>
           {filtered && (
-            <button
-              type="button"
+            <Btn
+              variant="ghost"
+              icon={RotateCcw}
+              className="ml-auto"
               onClick={() => {
                 setFilters(NO_FILTERS);
                 setSearchText("");
               }}
-              className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
             >
-              <RotateCcw className="h-3.5 w-3.5" /> সব দেখাও
-            </button>
+              {toBn(activeFilters)}টা ফিল্টার মুছে সব দেখাও
+            </Btn>
           )}
         </div>
-      </div>
+      </Card>
 
-      {/* what to do with the chosen ones */}
-      <div className="sticky top-2 z-10 flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-white/95 p-3 shadow-sm backdrop-blur">
-        <p className="text-sm font-bold text-text">বাছাই করা {toBn(selIds.length)}টা</p>
-        <button type="button" disabled={!shown.length} onClick={() => toggle(shown, !allShownSelected)} className="rounded-lg border border-border px-3 py-1.5 text-sm font-semibold hover:bg-bg-soft disabled:opacity-40">
-          {allShownSelected ? "দেখানোগুলো বাদ দাও" : "দেখানো সব বাছাই"}
-        </button>
-        {sel.size > 0 && (
-          <button type="button" onClick={() => setSel(new Map())} className="text-sm font-semibold text-muted hover:underline">
-            বাছাই মুছে দাও
-          </button>
-        )}
-        <div className="ml-auto flex flex-wrap gap-2">
-          <SmallButton disabled={!sel.size || working} onClick={() => setBulk("move")} icon={FolderInput}>
-            সরাও
-          </SmallButton>
-          <SmallButton disabled={!sel.size || working} onClick={() => setBulk("difficulty")} icon={Gauge}>
-            কঠিনতা
-          </SmallButton>
-          <SmallButton disabled={!sel.size || working} onClick={() => setBulk("addTags")} icon={Tags}>
-            ট্যাগ যোগ
-          </SmallButton>
-          <SmallButton disabled={!sel.size || working} onClick={() => setBulk("removeTags")} icon={Tags}>
-            ট্যাগ বাদ
-          </SmallButton>
-          <SmallButton disabled={!sel.size || working} onClick={() => void runBulk({ status: "READY" }, "প্রস্তুত করা হয়েছে।")} icon={CheckCircle2}>
-            প্রস্তুত করো
-          </SmallButton>
-          <SmallButton disabled={!sel.size || working} onClick={removeSelected} icon={Trash2} danger>
-            মুছে ফেলো
-          </SmallButton>
-          <button type="button" disabled={!sel.size || working} onClick={pickForPaper} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-1.5 text-sm font-bold text-white disabled:opacity-40">
-            <Shuffle className="h-4 w-4" /> সেট বানাও
-          </button>
-        </div>
-      </div>
-
+      {/* list */}
       {cards === null ? (
-        <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" />
-      ) : !cards.length ? (
-        <div className="rounded-2xl border border-dashed border-border bg-white p-10 text-center">
-          <Library className="mx-auto mb-2 h-10 w-10 text-primary" />
-          {filtered ? (
-            <p className="font-bold text-text">এই বাছাইয়ে কোনো প্রশ্ন নেই</p>
-          ) : (
-            <>
-              <p className="font-bold text-text">প্রশ্ন ব্যাংক এখনো খালি</p>
-              <p className="mb-4 text-sm text-muted">প্রশ্নপত্র আপলোড করে উত্তর দিয়ে সেভ করলে, বা হাতে যোগ করলে এখানে জমা হবে।</p>
-              <button type="button" onClick={onUpload} className="rounded-lg bg-primary px-4 py-2 text-sm font-bold text-white">
-                প্রশ্নপত্র আপলোড করো
-              </button>
-            </>
-          )}
+        <div className="grid gap-3 md:grid-cols-2" aria-busy="true" aria-label="প্রশ্ন আসছে">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-44" />
+          ))}
         </div>
+      ) : !cards.length ? (
+        filtered ? (
+          <EmptyState
+            icon={Search}
+            title="এই ফিল্টারে কোনো প্রশ্ন নেই"
+            action={
+              <Btn
+                icon={RotateCcw}
+                onClick={() => {
+                  setFilters(NO_FILTERS);
+                  setSearchText("");
+                }}
+              >
+                সব প্রশ্ন দেখাও
+              </Btn>
+            }
+          >
+            অন্য শ্রেণি, বিষয় বা ট্যাগ বেছে দেখুন।
+          </EmptyState>
+        ) : (
+          <EmptyState
+            icon={Library}
+            title="প্রশ্ন ব্যাংক এখনো খালি"
+            action={
+              <>
+                <Btn variant="primary" icon={FolderInput} onClick={onUpload}>
+                  প্রশ্নপত্র আপলোড করো
+                </Btn>
+                <Btn icon={Plus} onClick={() => setDialog({ kind: "add" })}>
+                  হাতে প্রশ্ন যোগ
+                </Btn>
+              </>
+            }
+          >
+            প্রশ্নপত্র আপলোড করে উত্তর দিয়ে সেভ করলে, বা হাতে যোগ করলে প্রশ্ন এখানে জমা হবে।
+          </EmptyState>
+        )
       ) : (
         <>
-          <div className="grid gap-2 md:grid-cols-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-[15px] text-muted">
+              {toBn(shown.length)}টা কার্ড দেখানো হচ্ছে{hasMore ? ", আরও আছে" : ""}
+            </p>
+            <Chip on={allShownSelected} onClick={() => toggle(shown, !allShownSelected)} className="ml-auto">
+              {allShownSelected ? "দেখানোগুলো বাদ দাও" : "দেখানো সব বাছাই"}
+            </Chip>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
             {cards.map((c) => (
               <QuestionCard key={c.id} card={c} taxonomy={taxonomy} selected={sel.has(c.id)} onToggle={(on) => toggle([c], on)} onEdit={(q) => setDialog({ kind: "edit", q })} />
             ))}
           </div>
           {hasMore && (
-            <div className="text-center">
-              <button type="button" disabled={loading} onClick={() => void load(page + 1)} className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-4 py-2 text-sm font-semibold hover:bg-bg-soft disabled:opacity-50">
-                {loading && <Loader2 className="h-4 w-4 animate-spin" />} আরও দেখাও
-              </button>
+            <div className="flex justify-center">
+              <Btn busy={loading} onClick={() => void load(page + 1)}>
+                আরও দেখাও
+              </Btn>
             </div>
           )}
         </>
       )}
+
+      {/* what to do with the chosen ones */}
+      {sel.size > 0 && (
+        <div className="qs-rise sticky bottom-0 z-20 -mx-4 border-t border-line bg-card/95 px-4 py-3 shadow-sheet backdrop-blur sm:mx-0 sm:rounded-2xl sm:border">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-[15px] font-semibold text-text">{toBn(selIds.length)}টা প্রশ্ন বাছাই</p>
+            <IconBtn icon={X} label="বাছাই মুছে দাও" onClick={() => setSel(new Map())} />
+            <Btn variant="primary" icon={Shuffle} disabled={bulkOff} onClick={pickForPaper} className="ml-auto">
+              সেট বানাও
+            </Btn>
+          </div>
+          <div className="-mx-1 mt-2 flex gap-2 overflow-x-auto px-1 pb-1">
+            <Btn icon={FolderInput} disabled={bulkOff} onClick={() => setBulk("move")} className="shrink-0">
+              সরাও
+            </Btn>
+            <Btn icon={Gauge} disabled={bulkOff} onClick={() => setBulk("difficulty")} className="shrink-0">
+              কঠিনতা
+            </Btn>
+            <Btn icon={Tags} disabled={bulkOff} onClick={() => setBulk("addTags")} className="shrink-0">
+              ট্যাগ যোগ
+            </Btn>
+            <Btn icon={Tags} disabled={bulkOff} onClick={() => setBulk("removeTags")} className="shrink-0">
+              ট্যাগ বাদ
+            </Btn>
+            <Btn icon={CheckCircle2} disabled={bulkOff} busy={working && !confirmDelete} onClick={() => void runBulk({ status: "READY" }, "প্রস্তুত করা হয়েছে।")} className="shrink-0">
+              প্রস্তুত করো
+            </Btn>
+            <Btn variant="danger" icon={Trash2} disabled={bulkOff} onClick={() => setConfirmDelete(true)} className="shrink-0">
+              মুছে ফেলো
+            </Btn>
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title={`${toBn(selIds.length)}টা প্রশ্ন একেবারে মুছবেন?`}
+        cancel="না, থাক"
+        confirm={working ? "মুছছি…" : `${toBn(selIds.length)}টা মুছে ফেলো`}
+        danger
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={() => void removeSelected()}
+      >
+        প্রশ্নগুলো আর তাদের ছবি ব্যাংক থেকে চলে যাবে, আর ফেরানো যাবে না।
+      </ConfirmDialog>
 
       {bulk && (
         <BulkDialog mode={bulk} count={selIds.length} taxonomy={taxonomy} reloadTaxonomy={reloadTaxonomy} working={working} onClose={() => setBulk(null)} onRun={runBulk} />
@@ -435,6 +493,7 @@ function BulkDialog({
   const [tags, setTags] = useState<string[]>([]);
   const n = toBn(count);
   const title = { move: `${n}টা প্রশ্ন অন্য জায়গায় সরানো`, difficulty: `${n}টা প্রশ্নের কঠিনতা`, addTags: `${n}টা প্রশ্নে ট্যাগ যোগ`, removeTags: `${n}টা প্রশ্ন থেকে ট্যাগ বাদ` }[mode];
+  const action = { move: "এখানে সরাও", difficulty: "কঠিনতা বসাও", addTags: "ট্যাগ যোগ করো", removeTags: "ট্যাগ বাদ দাও" }[mode];
 
   const run = () => {
     if (mode === "move") {
@@ -449,58 +508,23 @@ function BulkDialog({
   };
 
   return (
-    <Modal title={title} onClose={onClose}>
-      <div className="space-y-4">
-        {mode === "move" && <PlacementPicker taxonomy={taxonomy} value={place} onChange={setPlace} onAdded={reloadTaxonomy} />}
-        {mode === "difficulty" && <DifficultyPicker value={difficulty} onChange={setDifficulty} />}
-        {(mode === "addTags" || mode === "removeTags") && <TagsPicker value={tags} onChange={setTags} />}
-        <div className="flex justify-end">
-          <button type="button" disabled={working} onClick={run} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
-            {working && <Loader2 className="h-4 w-4 animate-spin" />} ঠিক আছে
-          </button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-function SmallButton({
-  onClick,
-  icon: Icon,
-  children,
-  disabled,
-  danger,
-}: {
-  onClick: () => void;
-  icon: React.ComponentType<{ className?: string }>;
-  children: React.ReactNode;
-  disabled?: boolean;
-  danger?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-semibold disabled:opacity-40 ${danger ? "border-red-200 text-red-600 hover:bg-red-50" : "border-border hover:bg-bg-soft"}`}
+    <Modal
+      title={title}
+      onClose={onClose}
+      footer={
+        <>
+          <Btn variant="ghost" onClick={onClose}>
+            না, থাক
+          </Btn>
+          <Btn variant="primary" busy={working} onClick={run}>
+            {action}
+          </Btn>
+        </>
+      }
     >
-      <Icon className="h-4 w-4" /> {children}
-    </button>
-  );
-}
-
-function Select({ label, value, options, onChange }: { label: string; value: string | null; options: [string, string][]; onChange: (v: string | null) => void }) {
-  return (
-    <label className="grid min-w-0 gap-1 text-xs font-bold text-muted">
-      {label}
-      <select value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} className="w-full min-w-0 rounded-lg border border-border bg-white px-2 py-2 text-sm font-medium text-text">
-        <option value="">সব</option>
-        {options.map(([v, l]) => (
-          <option key={v} value={v}>
-            {l}
-          </option>
-        ))}
-      </select>
-    </label>
+      {mode === "move" && <PlacementPicker taxonomy={taxonomy} value={place} onChange={setPlace} onAdded={reloadTaxonomy} />}
+      {mode === "difficulty" && <DifficultyPicker value={difficulty} onChange={setDifficulty} />}
+      {(mode === "addTags" || mode === "removeTags") && <TagsPicker value={tags} onChange={setTags} />}
+    </Modal>
   );
 }

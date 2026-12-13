@@ -134,7 +134,10 @@ function Level({
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") void add();
-              if (e.key === "Escape") setAdding(false);
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                setAdding(false);
+              }
             }}
             placeholder={`নতুন ${label}-এর নাম`}
             aria-label={`নতুন ${label}-এর নাম`}

@@ -127,6 +127,9 @@ export function Field({ label, hint, children }: { label: string; hint?: React.R
 export const inputCls =
   "min-h-12 w-full min-w-0 rounded-xl border border-line-strong bg-card px-3 text-base text-text placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-soft sm:min-h-11";
 
+export const textareaCls =
+  "w-full min-w-0 rounded-xl border border-line-strong bg-card px-3 py-2.5 text-base leading-relaxed text-text placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-soft";
+
 type Tone = "success" | "warning" | "danger" | "info" | "neutral";
 const TONE: Record<Tone, string> = {
   success: "bg-success-soft text-success-ink",

@@ -1,8 +1,9 @@
 "use client";
 import React, { useState } from "react";
 import toast from "react-hot-toast";
-import { Loader2, Save, Trash2 } from "lucide-react";
+import { Save, Trash2 } from "lucide-react";
 import { Modal } from "./Modal";
+import { Btn, Chip, ConfirmDialog, cx, inputCls, textareaCls } from "../ui";
 import { PlacementPicker, type PlacementValue } from "./PlacementPicker";
 import { DifficultyPicker, TagsPicker } from "./LabelsPicker";
 import { PartImage } from "../PartImage";
@@ -44,6 +45,7 @@ export function QuestionEditor({ question: q, taxonomy, reloadTaxonomy, onClose,
   const [explanation, setExplanation] = useState(q.explanation);
   const [cq, setCq] = useState<CqPart[]>(q.cqParts.length ? q.cqParts : emptyCq());
   const [busy, setBusy] = useState<"save" | "delete" | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const isCq = qtype === "CQ";
   const year = boardYear.trim() ? Number(toAscii(boardYear.trim())) : null;
@@ -86,10 +88,10 @@ export function QuestionEditor({ question: q, taxonomy, reloadTaxonomy, onClose,
   };
 
   const remove = async () => {
-    if (!window.confirm("প্রশ্নটা ব্যাংক থেকে একেবারে মুছে যাবে। মুছবেন?")) return;
     setBusy("delete");
     const res = await deleteQuestionsAction([q.id]);
     setBusy(null);
+    setConfirmDelete(false);
     if (!res.success) {
       toast.error(res.message);
       return;
@@ -101,10 +103,28 @@ export function QuestionEditor({ question: q, taxonomy, reloadTaxonomy, onClose,
   };
 
   return (
-    <Modal title="প্রশ্ন ঠিক করা" onClose={onClose} wide>
-      <div className="space-y-4">
+    <Modal
+      title="প্রশ্ন ঠিক করা"
+      description={q.status === "DRAFT" ? "খসড়া: উত্তর আর অধ্যায় দিলে প্রশ্নটা প্রস্তুত হবে।" : undefined}
+      onClose={onClose}
+      wide
+      footer={
+        <>
+          <Btn variant="danger" icon={Trash2} disabled={!!busy} onClick={() => setConfirmDelete(true)} className="sm:mr-auto">
+            মুছে ফেলো
+          </Btn>
+          <Btn variant="ghost" disabled={!!busy} onClick={onClose}>
+            বাতিল
+          </Btn>
+          <Btn variant="primary" icon={Save} busy={busy === "save"} disabled={!!busy} onClick={save}>
+            সেভ করো
+          </Btn>
+        </>
+      }
+    >
+      <div className="space-y-5">
         {q.parts.length > 0 && (
-          <div className="space-y-1 rounded-xl border border-border p-2">
+          <div className="space-y-1 rounded-2xl border border-line bg-sunken p-3">
             {q.parts.map((p, i) => (
               <PartImage key={i} part={p} />
             ))}
@@ -127,7 +147,7 @@ export function QuestionEditor({ question: q, taxonomy, reloadTaxonomy, onClose,
 
         {!isCq && (
           <Section label="সঠিক উত্তর">
-            <div className="flex gap-1.5">
+            <div className="flex flex-wrap gap-2">
               {ANSWER_LETTERS.map((l, i) => (
                 <Toggle key={l} on={answer === i} onClick={() => setAnswer(answer === i ? null : i)}>
                   {l}
@@ -143,25 +163,26 @@ export function QuestionEditor({ question: q, taxonomy, reloadTaxonomy, onClose,
         <Section label="ট্যাগ">
           <TagsPicker value={tags} onChange={setTags} />
         </Section>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Input label="বোর্ড বা পরীক্ষার নাম" value={boardName} onChange={setBoardName} placeholder="যেমন: ঢাকা বোর্ড" />
           <Input label="সাল" value={boardYear} onChange={setBoardYear} placeholder="যেমন: ২০২৪" />
         </div>
 
         <Section label={q.parts.length ? "প্রশ্নের লেখা (খোঁজার জন্য, না দিলেও চলে)" : "প্রশ্নের লেখা"}>
-          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} className="w-full rounded-lg border border-border px-3 py-2 text-sm" />
+          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} className={textareaCls} />
         </Section>
 
         {!isCq && !q.parts.length && (
           <Section label="অপশন">
             <div className="grid gap-2 sm:grid-cols-2">
               {options.map((o, i) => (
-                <label key={i} className="flex items-center gap-2 text-sm font-bold">
-                  {ANSWER_LETTERS[i]}
+                <label key={i} className="flex items-center gap-2 text-base font-semibold text-text">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-sunken">{ANSWER_LETTERS[i]}</span>
                   <input
                     value={o}
+                    aria-label={`অপশন ${ANSWER_LETTERS[i]}`}
                     onChange={(e) => setOptions((list) => list.map((x, j) => (j === i ? e.target.value : x)))}
-                    className="min-w-0 flex-1 rounded-lg border border-border px-2 py-1.5 font-normal"
+                    className={cx(inputCls, "font-normal")}
                   />
                 </label>
               ))}
@@ -172,18 +193,20 @@ export function QuestionEditor({ question: q, taxonomy, reloadTaxonomy, onClose,
         {isCq && <CqEditor value={cq} onChange={setCq} />}
 
         <Section label="ব্যাখ্যা বা সমাধান">
-          <textarea value={explanation} onChange={(e) => setExplanation(e.target.value)} rows={2} className="w-full rounded-lg border border-border px-3 py-2 text-sm" />
+          <textarea value={explanation} onChange={(e) => setExplanation(e.target.value)} rows={2} className={textareaCls} />
         </Section>
 
-        <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-          <button type="button" disabled={!!busy} onClick={remove} className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50">
-            {busy === "delete" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />} মুছে ফেলো
-          </button>
-          <button type="button" disabled={!!busy} onClick={save} className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
-            {busy === "save" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} সেভ করো
-          </button>
-        </div>
       </div>
+      <ConfirmDialog
+        open={confirmDelete}
+        title="প্রশ্নটা একেবারে মুছবেন?"
+        confirm={busy === "delete" ? "মুছছি…" : "প্রশ্নটা মুছে ফেলো"}
+        danger
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={() => void remove()}
+      >
+        প্রশ্নটা আর এর ছবি ব্যাংক থেকে চলে যাবে, আর ফেরানো যাবে না।
+      </ConfirmDialog>
     </Modal>
   );
 }
@@ -194,21 +217,24 @@ export function CqEditor({ value, onChange }: { value: CqPart[]; onChange: (v: C
     <Section label="সৃজনশীলের অংশ">
       <div className="space-y-2">
         {value.map((c, i) => (
-          <div key={c.label} className="grid gap-1 rounded-lg border border-border p-2">
-            <div className="flex items-center gap-2 text-sm font-bold">
+          <div key={c.label} className="grid gap-2 rounded-2xl border border-line bg-card p-3">
+            <div className="flex items-center gap-2 text-base font-semibold text-text">
               ({c.label})
-              <span className="ml-auto text-xs text-muted">নম্বর</span>
-              <input
-                type="number"
-                min={0}
-                max={100}
-                value={c.marks}
-                onChange={(e) => set(i, { marks: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })}
-                className="w-16 rounded-lg border border-border px-2 py-1 text-sm"
-              />
+              <label className="ml-auto flex items-center gap-2 text-[15px] font-normal text-muted">
+                নম্বর
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={100}
+                  value={c.marks}
+                  onChange={(e) => set(i, { marks: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })}
+                  className={cx(inputCls, "w-20")}
+                />
+              </label>
             </div>
-            <textarea value={c.text} onChange={(e) => set(i, { text: e.target.value })} rows={2} placeholder="প্রশ্ন" className="rounded-lg border border-border px-2 py-1.5 text-sm" />
-            <textarea value={c.hint} onChange={(e) => set(i, { hint: e.target.value })} rows={1} placeholder="উত্তরের সংকেত (ঐচ্ছিক)" className="rounded-lg border border-border px-2 py-1.5 text-sm" />
+            <textarea value={c.text} onChange={(e) => set(i, { text: e.target.value })} rows={2} placeholder="প্রশ্ন" aria-label={`(${c.label}) প্রশ্ন`} className={textareaCls} />
+            <textarea value={c.hint} onChange={(e) => set(i, { hint: e.target.value })} rows={1} placeholder="উত্তরের সংকেত (ঐচ্ছিক)" aria-label={`(${c.label}) উত্তরের সংকেত`} className={textareaCls} />
           </div>
         ))}
       </div>
@@ -218,8 +244,8 @@ export function CqEditor({ value, onChange }: { value: CqPart[]; onChange: (v: C
 
 export function Section({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="grid gap-1.5">
-      <span className="text-xs font-bold text-muted">{label}</span>
+    <div className="grid gap-2">
+      <span className="text-[15px] font-semibold text-text">{label}</span>
       {children}
     </div>
   );
@@ -227,23 +253,18 @@ export function Section({ label, children }: { label: string; children: React.Re
 
 export function Input({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
   return (
-    <label className="grid gap-1 text-xs font-bold text-muted">
+    <label className="grid gap-2 text-[15px] font-semibold text-text">
       {label}
-      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="rounded-lg border border-border px-3 py-2 text-sm font-medium text-text" />
+      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={cx(inputCls, "font-normal")} />
     </label>
   );
 }
 
 export function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={`rounded-full border px-3 py-1 text-xs font-bold transition ${on ? "border-primary bg-primary text-white" : "border-border bg-white text-text hover:border-primary/60"}`}
-    >
+    <Chip on={on} onClick={onClick}>
       {children}
-    </button>
+    </Chip>
   );
 }
 

@@ -118,6 +118,7 @@ export default async function ExamResultsEntryPage({ params }: PageProps) {
         initialMode="EDIT"
         partFullMarks={omr.partFullMarks}
         omrStudentIds={omr.omrStudentIds}
+        cqStripStudentIds={omr.cqStripStudentIds}
         scanIssueCount={omr.scanIssueCount}
         duplicateStudentCount={omr.duplicateStudentCount}
       />

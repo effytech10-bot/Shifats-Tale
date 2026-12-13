@@ -61,3 +61,26 @@ export type ScanItem = z.infer<typeof scanItemSchema>;
 export const scanSubmissionSchema = z.object({
   scans: z.array(z.unknown()).min(1).max(MAX_SCANS_PER_REQUEST),
 });
+
+/** A CQ answer-script strip read by the app: roll and the marks the teacher bubbled. */
+export const cqScanItemSchema = z.object({
+  clientScanId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/, "clientScanId must be 8-64 letters, digits, _ or -"),
+  examId: uuidLike,
+  /** The code read from the strip's top row; when sent it must match the exam's. */
+  stripCode: z.number().int().min(1).max(0xfffff).optional(),
+  roll: z.string().regex(/^\d{1,10}$/, "roll must be digits"),
+  marks: z
+    .number()
+    .min(0, "marks cannot be negative")
+    .max(999.5, "marks must be 999.5 or less")
+    .refine((m) => Number.isInteger(m * 2), "marks must be a whole or half number"),
+  reviewedCount: z.number().int().min(0).max(1000).default(0),
+  scannedAt: z.string().datetime({ offset: true }),
+});
+
+export type CqScanItem = z.infer<typeof cqScanItemSchema>;
+
+export const cqConfigSchema = z.object({
+  rollDigits: z.coerce.number().int().min(3).max(6),
+  scanningOpen: z.boolean(),
+});

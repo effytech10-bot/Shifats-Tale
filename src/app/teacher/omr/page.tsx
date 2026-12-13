@@ -23,7 +23,7 @@ export default async function OmrScannerPage() {
       .order("created_at", { ascending: false }),
     admin
       .from("omr_scans")
-      .select("id, exam_id, roll, set_index, score, status, status_reason, student_id, scanned_at, device:omr_devices ( name ), exam:exams ( name, batch_id )")
+      .select("id, exam_id, kind, roll, set_index, score, status, status_reason, student_id, scanned_at, device:omr_devices ( name ), exam:exams ( name, batch_id )")
       .in("status", ["UNMATCHED", "HELD"])
       .order("received_at", { ascending: false })
       .limit(300),
@@ -64,6 +64,7 @@ export default async function OmrScannerPage() {
       hasStudent: !!s.student_id,
       scannedAt: s.scanned_at,
       deviceName: s.device?.name ?? null,
+      kind: s.kind === "CQ" ? ("CQ" as const) : ("MCQ" as const),
     };
   });
 

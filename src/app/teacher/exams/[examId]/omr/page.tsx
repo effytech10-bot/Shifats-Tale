@@ -9,6 +9,8 @@ import { checkRolls, ROLL_DIGIT_OPTIONS, DEFAULT_ROLL_DIGITS } from "@/lib/omr/r
 import { DashboardPageHeader } from "@/components/dashboard/dashboard-page-header";
 import { OmrSetupForm, type RollOption } from "./omr-setup-form";
 import { OmrScanList, type ScanRow } from "@/components/omr/omr-scan-list";
+import { cqFullMarksOf, normalizeCqConfigRow } from "@/lib/omr/cq-service";
+import { CqStripForm } from "./cq-strip-form";
 
 interface PageProps {
   params: Promise<{ examId: string }>;
@@ -30,17 +32,20 @@ export default async function ExamOmrPage({ params }: PageProps) {
     .maybeSingle();
   if (!exam) notFound();
 
-  const [{ data: configRow }, students, { data: scanRows }] = await Promise.all([
+  const [{ data: configRow }, students, { data: scanRows }, { data: cqRow }] = await Promise.all([
     admin.from("omr_exam_configs").select("*").eq("exam_id", examId).maybeSingle(),
     loadBatchStudents(admin, exam.batch_id),
     admin
       .from("omr_scans")
-      .select("id, roll, set_index, score, status, status_reason, student_id, scanned_at, received_at, reviewed_count, device:omr_devices ( name )")
+      .select("id, kind, roll, set_index, score, status, status_reason, student_id, scanned_at, received_at, reviewed_count, device:omr_devices ( name )")
       .eq("exam_id", examId)
       .neq("status", "DISCARDED")
       .order("received_at", { ascending: false })
       .limit(500),
+    admin.from("omr_cq_configs").select("*").eq("exam_id", examId).maybeSingle(),
   ]);
+  const cqConfig = cqRow ? normalizeCqConfigRow(cqRow) : null;
+  const cqFull = cqFullMarksOf(Number(exam.total_marks), configRow ?? null);
 
   const config = configRow ? normalizeConfigRow(configRow) : null;
   const rollOptions: RollOption[] = ROLL_DIGIT_OPTIONS.map((digits) => {
@@ -69,6 +74,7 @@ export default async function ExamOmrPage({ params }: PageProps) {
     hasStudent: !!s.student_id,
     scannedAt: s.scanned_at,
     deviceName: s.device?.name ?? null,
+    kind: s.kind === "CQ" ? ("CQ" as const) : ("MCQ" as const),
   }));
 
   const batch = exam.batch as any;
@@ -112,7 +118,7 @@ export default async function ExamOmrPage({ params }: PageProps) {
         examId={examId}
         totalMarks={Number(exam.total_marks)}
         examStatus={exam.status}
-        hasScans={scans.length > 0}
+        hasScans={scans.some((s) => s.kind !== "CQ")}
         rollOptions={rollOptions}
         initial={
           config
@@ -126,6 +132,21 @@ export default async function ExamOmrPage({ params }: PageProps) {
                 scanningOpen: config.scanning_open,
                 sheetCode: config.sheet_code,
               }
+            : null
+        }
+      />
+
+      <CqStripForm
+        examId={examId}
+        examStatus={exam.status}
+        cqFullMarks={cqFull}
+        hasMcqSheet={!!config}
+        hasCqScans={scans.some((s) => s.kind === "CQ")}
+        defaultRollDigits={config?.roll_digits ?? DEFAULT_ROLL_DIGITS}
+        rollOptions={rollOptions}
+        initial={
+          cqConfig
+            ? { rollDigits: cqConfig.roll_digits, scanningOpen: cqConfig.scanning_open, stripCode: cqConfig.strip_code }
             : null
         }
       />

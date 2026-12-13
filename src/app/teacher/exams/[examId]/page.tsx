@@ -100,6 +100,7 @@ export default async function ExamDetailsPage({ params }: PageProps) {
         initialMode="VIEW"
         partFullMarks={omr.partFullMarks}
         omrStudentIds={omr.omrStudentIds}
+        cqStripStudentIds={omr.cqStripStudentIds}
         scanIssueCount={omr.scanIssueCount}
         duplicateStudentCount={omr.duplicateStudentCount}
       />

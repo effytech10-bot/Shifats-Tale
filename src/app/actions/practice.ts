@@ -82,7 +82,7 @@ export async function listPracticeBatchesAction(): Promise<ActionResult<{ batche
 export async function preparePracticeUploadAction(wantedId?: string): Promise<ActionResult<{ id: string; key: string; url: string }>> {
   try {
     await requireTeacher();
-    let id = randomUUID();
+    let id: string = randomUUID();
     if (wantedId !== undefined) {
       if (!uuid.safeParse(wantedId).success) return fail("তথ্য ঠিক নেই।");
       const { data: taken } = await createAdminClient().from("practice_sets").select("id").eq("id", wantedId.toLowerCase()).maybeSingle();

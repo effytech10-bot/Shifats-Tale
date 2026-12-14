@@ -1,7 +1,7 @@
 "use client";
 /** Builds shuffled question sets as A4 page images (200 dpi) on a canvas. */
 import { OPTIONS, type Answer, type BankItem, type ExamConfig, type GeneratedSet, type Part } from "./types";
-import type { Rect } from "./options";
+import { ROW_TOL, type Rect } from "./options";
 import { SCAN_BOTTOM, SCAN_SIDE, SCAN_TOP, drawMarkers, drawRollBoxes, toPaperLayout, type ScanCapture } from "./scan";
 
 export const PAGE_W = 1654; // A4 @ 200 dpi
@@ -90,7 +90,7 @@ async function shufflePart(part: Part, perm: number[]): Promise<{ part: Part; ma
   M4.forEach((m, j) => {
     if (j > 0) {
       const h = m[3] - m[1];
-      if (Math.abs(cyOf(m) - cyOf(M4[j - 1])) < 0.4 * h) col++;
+      if (Math.abs(cyOf(m) - cyOf(M4[j - 1])) < ROW_TOL * h) col++;
       else {
         row++;
         col = 0;

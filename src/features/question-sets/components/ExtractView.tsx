@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ArrowRight, CheckCircle2, Combine, FileUp, Loader2, MousePointer2, PlusSquare, RefreshCw, Scissors, SplitSquareVertical, Trash2, type LucideIcon } from "lucide-react";
 import { BOX_COLORS, BoxEditor, type BoxLabel } from "./BoxEditor";
 import { Btn, Card, ConfirmDialog, Field, Notice, Pill, Segmented, SelectField, StatusChip, Tabs, cx, inputCls } from "./ui";
-import { autoHeadY, detectOnCanvas, loadFileAsCanvases, newId, orderBoxes, straighten } from "../lib/image";
+import { applySolutions, autoHeadY, detectOnCanvas, loadFileAsCanvases, newId, orderBoxes, straighten } from "../lib/image";
 import type { Box, PageDoc } from "../lib/types";
 import { toBn } from "../lib/layout";
 import { EMPTY_PLACEMENT, PlacementPicker, type PlacementValue } from "./bank/PlacementPicker";
@@ -36,6 +36,7 @@ const TYPE_LABEL: Record<Box["type"], string> = { question: "প্রশ্ন"
 export function ExtractView({ pages, setPages, meta, setMeta, taxonomy, reloadTaxonomy, onCrop }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [solutionNote, setSolutionNote] = useState<string | null>(null);
   const [active, setActive] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [drawMode, setDrawMode] = useState(false);
@@ -79,6 +80,12 @@ export function ExtractView({ pages, setPages, meta, setMeta, taxonomy, reloadTa
             });
           }
         }
+        // a paper with solutions: the solutions stay out, the answers go in
+        const sol = applySolutions(out);
+        if (sol.answerLines)
+          setSolutionNote(
+            `এটা সমাধানসহ পেপার। উত্তর আর সমাধানের অংশ বাদ দিয়ে শুধু প্রশ্ন কাটা হবে, আর ${toBn(sol.answered)}টা প্রশ্নের উত্তর পেপার থেকেই বসানো হয়েছে। পরের ধাপে মিলিয়ে নিও।`,
+          );
         setActive(pages.length);
         setPages((prev) => [...prev, ...out]);
         if (!meta.source && list[0]) setMeta((m) => ({ ...m, source: list[0].name.replace(/\.[^.]+$/, "") }));
@@ -97,7 +104,9 @@ export function ExtractView({ pages, setPages, meta, setMeta, taxonomy, reloadTa
     setBusy("আবার খুঁজছি...");
     const exp = Number(expected) > 0 ? Number(expected) : null;
     const { boxes, cols } = await detectOnCanvas(page.canvas, exp);
-    setPages((ps) => ps.map((p) => (p.id === page.id ? { ...p, boxes, cols } : p)));
+    const np: PageDoc = { ...page, boxes, cols };
+    applySolutions([np]);
+    setPages((ps) => ps.map((p) => (p.id === page.id ? np : p)));
     setSelected(null);
     setBusy(null);
   };
@@ -250,6 +259,19 @@ export function ExtractView({ pages, setPages, meta, setMeta, taxonomy, reloadTa
       {error && (
         <Notice tone="danger" icon={AlertTriangle}>
           {error}
+        </Notice>
+      )}
+      {solutionNote && pages.length > 0 && (
+        <Notice
+          tone="info"
+          icon={CheckCircle2}
+          action={
+            <Btn variant="ghost" onClick={() => setSolutionNote(null)}>
+              ঠিক আছে
+            </Btn>
+          }
+        >
+          {solutionNote}
         </Notice>
       )}
 

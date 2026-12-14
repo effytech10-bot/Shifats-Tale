@@ -1,5 +1,6 @@
 "use client";
-import { cropBox, newId, orderBoxes } from "./image";
+import { findOptions, stackParts } from "./crop";
+import { cropBox, grayToDataURL, newId, orderBoxes, type Cropped } from "./image";
 import { detectWithTemplates, subGray, type GrayBuf } from "./options";
 import type { BankItem, PageDoc, Part, QuestionEntry } from "./types";
 
@@ -19,10 +20,32 @@ export async function buildDraft(pages: PageDoc[], meta: { source: string; subje
   let qNo = 0;
   const now = Date.now();
   const grays = new Map<Part, GrayBuf>();
+  const cuts = new Map<Part, Cropped>();
   const crop = (page: PageDoc, b: Parameters<typeof cropBox>[1], erase: boolean, opts: boolean): Part => {
-    const { gray, ...part } = cropBox(page, b, erase, opts);
+    const cut = cropBox(page, b, erase, opts);
+    const { gray, clean, raw, ...part } = cut;
+    void clean;
+    void raw;
     if (gray) grays.set(part, gray);
+    cuts.set(part, cut);
     return part;
+  };
+  // a question (or stimulus) cut from two columns or pages becomes one picture: its options can
+  // then be found and shuffled even when ক খ and গ ঘ were printed apart
+  const joinParts = (parts: Part[], findOpts: boolean): Part[] => {
+    if (parts.length < 2 || parts.some((p) => !cuts.has(p))) return parts;
+    const first = parts[0];
+    const st = stackParts(
+      parts.map((p) => cuts.get(p)!),
+      first.numberW,
+      first.pageWidth,
+    );
+    const f = findOpts ? findOptions(st.clean, st.raw, first.pageWidth) : { opts: null as Part["opts"], gray: undefined };
+    // joined, the options went unseen where one part alone showed them: keep the parts as they were
+    if (findOpts && !f.opts && parts.some((p) => p.opts)) return parts;
+    const part: Part = { ...first, src: grayToDataURL(st.clean), w: st.clean.w, h: st.clean.h, opts: f.opts };
+    if (f.gray) grays.set(part, f.gray);
+    return [part];
   };
   let n = 0;
   const mk = (kind: "single" | "group"): BankItem => ({
@@ -53,7 +76,7 @@ export async function buildDraft(pages: PageDoc[], meta: { source: string; subje
         else warnings.push("একটা \"আগের অংশ\" বক্সের আগে কোনো প্রশ্ন নেই, সেটা বাদ গেছে।");
       } else {
         qNo++;
-        const q: QuestionEntry = { id: newId("q"), parts: [crop(page, b, true, true)], answer: "", sourceNo: qNo };
+        const q: QuestionEntry = { id: newId("q"), parts: [crop(page, b, true, true)], answer: b.answer ?? "", sourceNo: qNo };
         if (pendingGroup && pendingGroup.item.questions.length < pendingGroup.need) {
           pendingGroup.item.questions.push(q);
           if (pendingGroup.item.questions.length >= pendingGroup.need) pendingGroup = null;
@@ -67,6 +90,11 @@ export async function buildDraft(pages: PageDoc[], meta: { source: string; subje
         lastStimulus = null;
       }
     }
+  }
+  for (const it of items) {
+    it.stimulus = joinParts(it.stimulus, false);
+    for (const q of it.questions) q.parts = joinParts(q.parts, true);
+    await new Promise((r) => setTimeout(r, 0));
   }
   // second chance for questions whose ক খ গ ঘ were not found: match the markers found elsewhere on the sheet
   const allQ = items.flatMap((it) => it.questions);

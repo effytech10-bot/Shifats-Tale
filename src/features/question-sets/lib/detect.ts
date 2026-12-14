@@ -1,4 +1,5 @@
-import { findRings, leftClear, pickGrid } from "./options";
+import { darkenFaint } from "./crop";
+import { findRings, leftClear, pickGrid, type Rect } from "./options";
 /**
  * Question auto-detection for scanned MCQ pages.
  * Pure TypeScript (no DOM, no dependencies) so it runs in the browser and in node tests.
@@ -25,6 +26,8 @@ export interface DetectedBlock {
   weak: boolean;
   /** right edge (absolute x) of the printed question number, if found */
   numx: number | null;
+  /** option rows at the top of a column, before its first question: the end of a question from the column or page before */
+  carried?: boolean;
 }
 
 export interface DetectResult {
@@ -878,12 +881,14 @@ function detectPass(g: Gray, inkFull: Uint8Array, topCut: number | null, expecte
   if (qs.length) {
     const q0 = qs.filter((b) => b.col === 0);
     top = Math.min(...(q0.length ? q0 : qs).map((b) => b.y0)) - 2;
-    // other columns may start a little higher than the first one (e.g. the first line of col 1 has a tall root sign)
+    // other columns may start higher than the first one: a little (the first line of col 1 has a
+    // tall root sign), or a lot (column 1 runs on with the solution of the question before, and the
+    // other column starts with a question near the top): the header ends above every column's first question
     for (let ci = 1; ci < cols.length; ci++) {
       const f = qs.filter((b) => b.col === ci && !b.weak);
       if (!f.length) continue;
       const fy = Math.min(...f.map((b) => b.y0)) - 2;
-      if (fy < top && fy >= top - 0.08 * W) top = fy;
+      if (fy < top) top = fy;
     }
     blocks = blocks.filter((b) => b.y1 > top!);
     for (const b of blocks) b.y0 = Math.max(b.y0, top);
@@ -974,27 +979,44 @@ export function detectQuestions(g: Gray, expected: number | null = null): Detect
   }
   // a "question" found only by its indent must carry options (ক খ গ ঘ); without them it is a
   // heading or instruction line ("❖ নিচের তথ্যের ভিত্তিতে ...")
-  const hasOptions = (b: DetectedBlock) => {
+  const subOf = (b: DetectedBlock) => {
     const w = b.x1 - b.x0;
     const h = b.y1 - b.y0;
-    if (w <= 0 || h <= 0) return false;
+    if (w <= 0 || h <= 0) return null;
     const sub = new Uint8Array(w * h);
     for (let y = 0; y < h; y++) sub.set(g.data.subarray((b.y0 + y) * g.w + b.x0, (b.y0 + y) * g.w + b.x1), y * w);
-    const sg = { data: sub, w, h };
-    return [false, true].some((soft) => {
-      const rings = findRings(sg, g.w, soft).filter((r) => leftClear(sg, r));
+    return { data: sub, w, h };
+  };
+  // option markers of a block, as printed (bold, then thin rings) and with faint print darkened
+  // (rings printed light gray): the first view that gives any
+  const ringViews = (sg: { data: Uint8Array; w: number; h: number }): (() => Rect[])[] => [
+    () => findRings(sg, g.w, false).filter((r) => leftClear(sg, r)),
+    () => findRings(sg, g.w, true).filter((r) => leftClear(sg, r)),
+    () => {
+      const f = darkenFaint(sg);
+      return findRings(f, g.w, false).filter((r) => leftClear(f, r));
+    },
+  ];
+  const gridOf = (b: DetectedBlock) => {
+    const sg = subOf(b);
+    if (!sg) return null;
+    for (const v of ringViews(sg)) {
+      const grid = pickGrid(v());
+      if (grid) return grid;
+    }
+    return null;
+  };
+  // a "question" found only by its indent must carry options (ক খ গ ঘ); without them it is a
+  // heading or instruction line ("❖ নিচের তথ্যের ভিত্তিতে ...")
+  const hasOptions = (b: DetectedBlock) => {
+    const sg = subOf(b);
+    if (!sg) return false;
+    return ringViews(sg).some((v) => {
+      const rings = v();
       return rings.length >= 3 || pickGrid(rings) != null;
     });
   };
-  const hasGrid = (b: DetectedBlock) => {
-    const w = b.x1 - b.x0;
-    const h = b.y1 - b.y0;
-    if (w <= 0 || h <= 0) return false;
-    const sub = new Uint8Array(w * h);
-    for (let y = 0; y < h; y++) sub.set(g.data.subarray((b.y0 + y) * g.w + b.x0, (b.y0 + y) * g.w + b.x1), y * w);
-    const sg = { data: sub, w, h };
-    return [false, true].some((soft) => pickGrid(findRings(sg, g.w, soft).filter((r) => leftClear(sg, r))) != null);
-  };
+  const hasGrid = (b: DetectedBlock) => gridOf(b) != null;
   for (let k = 0; k < mb.length; k++) {
     const b = mb[k];
     if (b.type === "question" && b.weak && !hasOptions(b)) {
@@ -1027,14 +1049,7 @@ export function detectQuestions(g: Gray, expected: number | null = null): Detect
     const w = b.x1 - b.x0;
     const h = b.y1 - b.y0;
     if (w <= 0 || h <= 0) continue;
-    const sub = new Uint8Array(w * h);
-    for (let y = 0; y < h; y++) sub.set(g.data.subarray((b.y0 + y) * g.w + b.x0, (b.y0 + y) * g.w + b.x1), y * w);
-    const sg = { data: sub, w, h };
-    let grid: ReturnType<typeof pickGrid> = null;
-    for (const soft of [false, true]) {
-      grid = pickGrid(findRings(sg, g.w, soft).filter((r) => leftClear(sg, r)));
-      if (grid) break;
-    }
+    const grid = gridOf(b);
     if (!grid) continue;
     const last = grid.order[grid.order.length - 1];
     const firstX1 = Math.min(...grid.order.map((r) => r[2]));
@@ -1090,9 +1105,102 @@ export function detectQuestions(g: Gray, expected: number | null = null): Detect
     // (a heading set beside an icon is taller than a line, but still one line of text)
     if (b.type === "stimulus" && (b.y1 - b.y0 <= 0.026 * H || textLines(b) <= 1) && (!p || p.col !== b.col)) mb.splice(k, 1);
   }
+  carriedRows(g, res.cols, mb, ringViews);
   // leading continuation with nothing before it is header noise
-  while (mb.length && mb[0].type === "continuation") mb.shift();
+  while (mb.length && mb[0].type === "continuation" && !mb[0].carried) mb.shift();
   // trailing stimulus with nothing after it
   while (mb.length && mb[mb.length - 1].type === "stimulus") mb.pop();
   return { cols: res.cols, blocks: mb };
+}
+
+/**
+ * Option rows at the top of a column, above its first block: the end of a question that began in the
+ * column or page before (its গ ঘ row after a page break). The page's header was cut away with
+ * everything above the first question, so these rows come back as a continuation when they hold
+ * option markers. Text that holds none stays out (a header, a heading).
+ */
+/** Two or more option markers of one size side by side on a line. */
+function optionRow(sub: Gray, ringViews: (sg: Gray) => (() => Rect[])[]): boolean {
+  let rings: Rect[] = [];
+  for (const v of ringViews(sub)) {
+    rings = v();
+    if (rings.length >= 2) break;
+  }
+  const row = rings.filter((r) =>
+    rings.some((o) => o !== r && Math.abs((o[1] + o[3]) / 2 - (r[1] + r[3]) / 2) < 0.4 * (r[3] - r[1]) && Math.abs(o[2] - o[0] - (r[2] - r[0])) < 0.35 * (r[2] - r[0]) && Math.abs(o[0] - r[0]) > 2 * (r[2] - r[0])),
+  );
+  return row.length >= 2;
+}
+
+function carriedRows(g: Gray, cols: [number, number][], mb: DetectedBlock[], ringViews: (sg: Gray) => (() => Rect[])[]) {
+  const W = g.w;
+  const H = g.h;
+  for (let ci = 0; ci < cols.length; ci++) {
+    const at = mb.findIndex((b) => b.col === ci);
+    const firstY = at >= 0 ? mb[at].y0 : H;
+    const [c0, c1] = cols[ci];
+    // the column already starts with a block of carried print (the last options, then the answer
+    // and solution on a paper with solutions): it is kept when it holds an option row
+    const lead = at >= 0 ? mb[at] : null;
+    if (lead && lead.type === "continuation" && !lead.carried && (at === 0 || mb[at - 1].col !== ci)) {
+      const rh = Math.min(lead.y1, lead.y0 + Math.round(0.12 * H)) - lead.y0;
+      if (rh > 0) {
+        const sub: Gray = { data: new Uint8Array((c1 - c0) * rh), w: c1 - c0, h: rh };
+        for (let y = 0; y < rh; y++) sub.data.set(g.data.subarray((lead.y0 + y) * W + c0, (lead.y0 + y) * W + c1), y * sub.w);
+        if (optionRow(sub, ringViews)) lead.carried = true;
+      }
+    }
+    if (firstY < 0.012 * H) continue;
+    // lines just above the first block, walking up until a wide blank gap
+    const region = { data: new Uint8Array((c1 - c0) * firstY), w: c1 - c0, h: firstY };
+    for (let y = 0; y < firstY; y++) region.data.set(g.data.subarray(y * W + c0, y * W + c1), y * region.w);
+    const f = darkenFaint(region);
+    const rowInk = (y: number) => {
+      let n = 0;
+      for (let x = 0; x < region.w; x++) if (f.data[y * region.w + x] < 140) n++;
+      return n >= 2;
+    };
+    const maxGap = Math.round(0.03 * H);
+    let ya = -1;
+    let yb = -1;
+    let gap = 0;
+    for (let y = firstY - 1; y >= 0; y--) {
+      if (rowInk(y)) {
+        if (yb < 0) yb = y;
+        ya = y;
+        gap = 0;
+      } else if (yb >= 0 && ++gap > maxGap) break;
+      else if (yb < 0 && firstY - y > maxGap) break;
+    }
+    if (yb < 0 || yb - ya < 0.008 * W) continue;
+    // a page's header (logo, title, name boxes) is taller than a row or two of options
+    if (yb - ya > 0.12 * H) continue;
+    const sub: Gray = { data: new Uint8Array(region.w * (yb - ya + 1)), w: region.w, h: yb - ya + 1 };
+    sub.data.set(region.data.subarray(ya * region.w, (yb + 1) * region.w));
+    if (!optionRow(sub, ringViews)) continue;
+    let x0 = region.w;
+    let x1 = 0;
+    for (let y = ya; y <= yb; y++)
+      for (let x = 0; x < region.w; x++)
+        if (f.data[y * region.w + x] < 140) {
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+        }
+    const blk: DetectedBlock = { col: ci, x0: c0 + x0, x1: c0 + x1 + 1, y0: ya, y1: yb + 1, type: "continuation", weak: false, numx: null, carried: true };
+    const next = at >= 0 ? mb[at] : null;
+    if (next && next.type === "continuation" && next.y0 - blk.y1 < maxGap) {
+      next.y0 = blk.y0;
+      next.x0 = Math.min(next.x0, blk.x0);
+      next.x1 = Math.max(next.x1, blk.x1);
+      next.carried = true;
+      continue;
+    }
+    // into reading order: before the column's first block, after the columns before it
+    let pos = at;
+    if (pos < 0) {
+      pos = mb.findIndex((b) => b.col > ci);
+      if (pos < 0) pos = mb.length;
+    }
+    mb.splice(pos, 0, blk);
+  }
 }

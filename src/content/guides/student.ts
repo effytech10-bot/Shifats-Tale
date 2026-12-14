@@ -40,9 +40,10 @@ export const studentGuides = {
   selfExams: {
     id: "s-self-exams",
     title: "সেলফ পরীক্ষা",
-    summary: "স্যার যে সেলফ পরীক্ষা দিয়েছেন: নিজে পরীক্ষা দাও, অ্যাপে শিট স্ক্যান করো, সাথে সাথে নম্বর আর সঠিক উত্তর দেখো।",
+    summary: "স্যার যে সেলফ পরীক্ষা দিয়েছেন: এখানেই উত্তর দাও বা শিটে দিয়ে অ্যাপে স্ক্যান করো, সাথে সাথে নম্বর আর সঠিক উত্তর দেখো।",
     steps: [
-      "**PDF নামাও** চাপো। প্রশ্নগুলো ফোনে পড়তে পারো, শুধু শেষ পাতার OMR শিট প্রিন্ট করলেই চলে।",
+      "সবচেয়ে সহজ: **এখানেই উত্তর দাও** চাপো। প্রশ্ন পড়ে ক/খ/গ/ঘ চাপো, শেষে **জমা দাও**। প্রিন্ট বা অ্যাপ লাগে না।",
+      "শিটে দিতে চাইলে **PDF নামাও** চাপো। প্রশ্নগুলো ফোনে পড়তে পারো, শুধু শেষ পাতার OMR শিট প্রিন্ট করলেই চলে।",
       "ঘড়ি ধরে প্রশ্ন পড়ে শিটে বৃত্ত পুরো ভরাট করো। রোল লেখা লাগবে না।",
       "OMR স্ক্যানার অ্যাপে **আমি ছাত্র** বেছে সাইটের ইমেইল আর পাসওয়ার্ড দিয়ে লগইন করো।",
       "অ্যাপে শিটের QR কোড স্ক্যান করো, তারপর পুরো শিটের ছবি তোলো আর **জমা দাও** চাপো।",
@@ -54,6 +55,20 @@ export const studentGuides = {
         fix: "শিটের চার কোণার কালো চারকোনা যেন ছবিতে আসে, আলো ভালো থাকে, আর শিট ভাঁজ না থাকে।",
       },
     ],
+    autoOpen: false,
+  },
+  selfExamAnswer: {
+    id: "s-self-exam-answer",
+    title: "এখানেই উত্তর দাও",
+    summary: "সেলফ পরীক্ষার প্রশ্ন পড়ে ক/খ/গ/ঘ চেপে উত্তর দাও, জমা দিলেই নম্বর।",
+    steps: [
+      "প্রতিটা প্রশ্নের নিচে ক/খ/গ/ঘ চাপো। ভুল চাপলে অন্যটা চাপো, একই উত্তর আবার চাপলে মুছে যায়।",
+      "**প্রশ্নে যাও** খুললে সব প্রশ্নের নম্বর দেখবে, উত্তর দেওয়াগুলো রঙিন। চাপলে সেই প্রশ্নে যাবে।",
+      "সময় দেওয়া থাকলে নিচে কত সময় বাকি দেখাবে। সময় শেষ হলেও জমা দিতে পারবে।",
+      "উত্তরগুলো এই ফোনে থেকে যায়। পাতা বন্ধ হলে বা নেট গেলে আবার খুললেই আগের উত্তর পাবে।",
+      "শেষে **জমা দাও** চাপো। সাথে সাথে নম্বর আর প্রতিটা প্রশ্নের সঠিক উত্তর দেখবে।",
+    ],
+    before: { label: "সেলফ পরীক্ষা", href: "/student/self-exams" },
     autoOpen: false,
   },
   selfExamResult: {
@@ -75,6 +90,7 @@ export const studentRules: GuideRule[] = [
   { role: "STUDENT", path: "/student/practice", guide: studentGuides.practice },
   { role: "STUDENT", path: "/student/self-exams", guide: studentGuides.selfExams },
   { role: "STUDENT", path: "/student/self-exams/*", guide: studentGuides.selfExams },
+  { role: "STUDENT", path: "/student/self-exams/*/answer", guide: studentGuides.selfExamAnswer },
   { role: "STUDENT", path: "/student/self-exams/*/attempts/*", guide: studentGuides.selfExamResult },
   { role: "STUDENT", path: "/student/batches/*/exams/*", guide: studentGuides.exam },
 ];

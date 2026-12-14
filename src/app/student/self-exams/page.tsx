@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ClipboardCheck, Download, ScanLine, Trophy } from "lucide-react";
+import { ClipboardCheck, Download, MousePointerClick, ScanLine, Trophy } from "lucide-react";
 import { DashboardPageHeader } from "@/components/dashboard/dashboard-page-header";
 import { resolveAuthenticatedDestination } from "@/lib/supabase/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -29,7 +29,7 @@ export default async function StudentSelfExamsPage() {
     <div className="mx-auto max-w-[1100px] space-y-6 pb-12 font-bengali">
       <DashboardPageHeader
         title="সেলফ পরীক্ষা"
-        description="নিজে নিজে পরীক্ষা দাও: PDF নামাও, শেষ পাতার OMR শিটে উত্তর ভরাট করো, তারপর অ্যাপে স্ক্যান করো। নম্বর আর সঠিক উত্তর সাথে সাথে দেখবে। এই নম্বর আসল পরীক্ষার ফলাফলে যোগ হয় না।"
+        description="নিজে নিজে পরীক্ষা দাও: এখানেই ক/খ/গ/ঘ চেপে উত্তর দাও, অথবা PDF-এর শেষ পাতার OMR শিটে ভরাট করে অ্যাপে স্ক্যান করো। নম্বর আর সঠিক উত্তর সাথে সাথে দেখবে। এই নম্বর আসল পরীক্ষার ফলাফলে যোগ হয় না।"
       />
 
       {exams.length === 0 ? (
@@ -79,10 +79,18 @@ export default async function StudentSelfExamsPage() {
               {!e.open && <p className="text-sm text-warning-ink">সময় শেষ, এখন আর জমা নেয় না। আগের ফলাফল দেখতে পারো।</p>}
               {e.open && e.closesAt && <p className="text-sm text-warning-ink">{bnDate(e.closesAt)} পর্যন্ত জমা নেবে</p>}
               <div className="mt-auto flex flex-wrap gap-2 pt-1">
+                {e.open && (e.maxAttempts === null || e.attempts.length < e.maxAttempts) && (
+                  <Link
+                    href={`/student/self-exams/${e.id}/answer`}
+                    className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-base font-semibold text-on-primary transition-colors duration-150 ease-out hover:bg-primary-dark sm:min-h-10 sm:flex-none"
+                  >
+                    <MousePointerClick className="h-4 w-4" aria-hidden /> এখানেই উত্তর দাও
+                  </Link>
+                )}
                 {e.open && (
                   <a
                     href={`/api/practice/${e.id}/pdf?mode=download`}
-                    className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-base font-semibold text-on-primary transition-colors duration-150 ease-out hover:bg-primary-dark sm:min-h-10 sm:flex-none"
+                    className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-line-strong bg-card px-4 text-base font-semibold text-text transition-colors duration-150 ease-out hover:bg-sunken sm:min-h-10 sm:flex-none"
                   >
                     <Download className="h-4 w-4" aria-hidden /> PDF নামাও
                   </a>
@@ -91,7 +99,7 @@ export default async function StudentSelfExamsPage() {
                   href={`/student/self-exams/${e.id}`}
                   className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-line-strong bg-card px-4 text-base font-semibold text-text transition-colors duration-150 ease-out hover:bg-sunken sm:min-h-10 sm:flex-none"
                 >
-                  <ScanLine className="h-4 w-4" aria-hidden /> {e.attempts.length ? "ফলাফল" : "কীভাবে দেবে"}
+                  <ScanLine className="h-4 w-4" aria-hidden /> {e.attempts.length ? "ফলাফল" : "বিস্তারিত"}
                 </Link>
               </div>
             </article>

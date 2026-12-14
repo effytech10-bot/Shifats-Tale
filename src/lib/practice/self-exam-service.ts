@@ -305,6 +305,27 @@ export async function questionViews(db: Db, questionIds: string[]): Promise<Map<
   );
 }
 
+/** A question as a student sees it while answering: no explanation (and the bank's answer never leaves the server). */
+export type QuestionContent = Omit<QuestionView, "explanation">;
+
+export interface TakeQuestion {
+  no: number;
+  id: string;
+  /** null when the question was deleted from the bank */
+  question: QuestionContent | null;
+}
+
+/** The questions of a self exam in printed order, for answering on the site. */
+export async function questionsToTake(db: Db, questionIds: string[]): Promise<TakeQuestion[]> {
+  const views = await questionViews(db, questionIds);
+  return questionIds.map((id, i) => {
+    const v = views.get(id);
+    if (!v) return { no: i + 1, id, question: null };
+    const { explanation: _hidden, ...rest } = v;
+    return { no: i + 1, id, question: rest };
+  });
+}
+
 /** Every image key a self exam's questions and passages use: the only images its students may load. */
 export function imageKeysOf(views: Map<string, QuestionView>): Set<string> {
   const keys = new Set<string>();

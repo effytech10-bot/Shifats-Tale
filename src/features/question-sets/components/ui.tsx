@@ -182,7 +182,7 @@ export function Skeleton({ className }: { className?: string }) {
 }
 
 /** Closes on Escape, keeps focus inside, gives focus back where it was. */
-function useModal(open: boolean, onClose: () => void) {
+export function useModal(open: boolean, onClose: () => void) {
   const box = useRef<HTMLDivElement>(null);
   // callers pass a new function on every render; keep the latest without re-running the effect
   const close = useRef(onClose);

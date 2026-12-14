@@ -8,6 +8,7 @@ import { normalizeCqConfigRow } from "@/lib/omr/cq-service";
 import { buildStickerLayout, STICKERS_PER_PAGE } from "@/lib/omr/sticker-layout";
 import { StickerPageSvg } from "@/components/omr/sticker-svg";
 import { PrintButton } from "../sheet/print-button";
+import { GuideButton } from "@/components/guide/page-guide";
 
 const bengali = Noto_Sans_Bengali({ subsets: ["bengali"], weight: ["400", "700"] });
 
@@ -62,7 +63,10 @@ export default async function CqStickerPrintPage({ params, searchParams }: PageP
           <Link href={`/teacher/exams/${examId}/omr`} className="font-bold text-primary">
             ← Back to OMR settings
           </Link>
-          <PrintButton label="Print" />
+          <div className="flex items-center gap-2">
+            <GuideButton variant="toolbar" />
+            <PrintButton label="Print" />
+          </div>
         </div>
 
         <form className="flex flex-wrap items-center gap-2 text-xs text-muted">

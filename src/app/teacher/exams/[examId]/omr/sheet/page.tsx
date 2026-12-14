@@ -9,6 +9,7 @@ import { checkRolls, suggestRollDigits } from "@/lib/omr/roll";
 import { buildSheetLayout, sheetConfigForExam } from "@/lib/omr/sheet-layout";
 import { OmrSheetSvg } from "@/components/omr/omr-sheet-svg";
 import { PrintButton } from "./print-button";
+import { GuideButton } from "@/components/guide/page-guide";
 
 const bengali = Noto_Sans_Bengali({ subsets: ["bengali"], weight: ["400", "700"] });
 
@@ -74,7 +75,10 @@ export default async function OmrSheetPrintPage({ params }: PageProps) {
           <Link href={`/teacher/exams/${examId}/omr`} className="font-bold text-primary">
             ← Back to OMR settings
           </Link>
-          <PrintButton label={rolls.collisions.length > 0 ? "Print anyway" : "Print"} />
+          <div className="flex items-center gap-2">
+            <GuideButton variant="toolbar" />
+            <PrintButton label={rolls.collisions.length > 0 ? "Print anyway" : "Print"} />
+          </div>
         </div>
         {rolls.collisions.length > 0 && (
           <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-900">

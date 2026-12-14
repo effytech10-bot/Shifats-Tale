@@ -10,6 +10,7 @@ import { checkRolls, rollFromStudentCode, suggestRollDigits } from "@/lib/omr/ro
 import { buildCqStripLayout, CQ_STRIPS_PER_PAGE } from "@/lib/omr/cq-strip-layout";
 import { CqStripPageSvg, type CqStripFill } from "@/components/omr/cq-strip-svg";
 import { PrintButton } from "../sheet/print-button";
+import { GuideButton } from "@/components/guide/page-guide";
 
 const bengali = Noto_Sans_Bengali({ subsets: ["bengali"], weight: ["400", "700"] });
 
@@ -109,6 +110,7 @@ export default async function CqStripPrintPage({ params, searchParams }: PagePro
             >
               {withNames ? "Blank strips instead" : "Strips with names instead"}
             </Link>
+            <GuideButton variant="toolbar" />
             <PrintButton label={withNames && rolls.collisions.length > 0 ? "Print anyway" : "Print"} />
           </div>
         </div>

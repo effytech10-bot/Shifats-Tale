@@ -1,10 +1,12 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
+import React, { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Smartphone, Trash2 } from "lucide-react";
+import { CheckCircle2, Loader2, Smartphone, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { createPairingCodeAction, revokeDeviceAction } from "@/app/actions/omr";
+import { QrSvg } from "@/components/omr/qr-svg";
+import { pairingQrText } from "@/lib/omr/pairing-qr";
 
 export interface DeviceRow {
   id: string;
@@ -18,6 +20,31 @@ export function DevicePanel({ devices }: { devices: DeviceRow[] }) {
   const [pending, start] = useTransition();
   const [code, setCode] = useState<{ code: string; expiresAt: string } | null>(null);
   const siteUrl = typeof window !== "undefined" ? window.location.origin : "";
+  const [now, setNow] = useState(() => Date.now());
+  // Phones already paired when the code was made; a new one in the list means the scan worked.
+  const [knownIds, setKnownIds] = useState<Set<string> | null>(null);
+
+  const expired = code ? new Date(code.expiresAt).getTime() <= now : false;
+  const fresh = code && knownIds ? devices.find((d) => !knownIds.has(d.id)) : undefined;
+  const waiting = Boolean(code && !expired && !fresh);
+
+  // While a code is showing, check every few seconds whether the phone has paired.
+  useEffect(() => {
+    if (!waiting) return;
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    const poll = setInterval(() => router.refresh(), 4000);
+    return () => {
+      clearInterval(tick);
+      clearInterval(poll);
+    };
+  }, [waiting, router]);
+
+  const freshName = fresh?.name;
+  useEffect(() => {
+    if (freshName) toast.success(`"${freshName}" is paired.`);
+  }, [freshName]);
+
+  const secondsLeft = code ? Math.max(0, Math.round((new Date(code.expiresAt).getTime() - now) / 1000)) : 0;
 
   const makeCode = () =>
     start(async () => {
@@ -26,6 +53,8 @@ export function DevicePanel({ devices }: { devices: DeviceRow[] }) {
         toast.error(res.success ? "Could not make a code." : res.message);
         return;
       }
+      setKnownIds(new Set(devices.map((d) => d.id)));
+      setNow(Date.now());
       setCode(res.data);
     });
 
@@ -57,18 +86,45 @@ export function DevicePanel({ devices }: { devices: DeviceRow[] }) {
         </button>
       </div>
 
-      {code && (
-        <div className="rounded-xl border border-primary/30 bg-bg-soft p-4 text-sm">
-          <p>In the OMR app, open the &quot;Shifat&apos;s Tale&quot; tab and enter:</p>
-          <p className="mt-2">
-            Site: <span className="font-mono font-bold">{siteUrl}</span>
-          </p>
-          <p className="mt-1">
-            Code: <span className="font-mono text-2xl font-extrabold tracking-widest text-primary">{code.code}</span>
-          </p>
-          <p className="mt-1 text-xs text-muted">
-            Works once, until {new Date(code.expiresAt).toLocaleTimeString()}.
-          </p>
+      {fresh && (
+        <p className="flex items-center gap-2 rounded-xl bg-green-50 p-3 text-sm font-semibold text-green-800">
+          <CheckCircle2 className="h-4 w-4" /> &quot;{fresh.name}&quot; is paired and can download exams now.
+        </p>
+      )}
+
+      {code && waiting && (
+        <div className="flex flex-wrap items-center gap-5 rounded-xl border border-primary/30 bg-bg-soft p-4 text-sm">
+          <QrSvg text={pairingQrText(siteUrl, code.code)} label="QR code for pairing a phone" />
+          <div className="min-w-[200px] flex-1 space-y-2">
+            <p className="font-bold text-primary">Scan this with the OMR app</p>
+            <p>
+              In the app, open the &quot;Shifat&apos;s Tale&quot; tab, tap the pair button and then &quot;Scan QR&quot;. The
+              phone fills in the site and the code itself.
+            </p>
+            <p className="flex items-center gap-2 text-xs text-muted">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Waiting for the phone · works once,{" "}
+              {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, "0")} left
+            </p>
+            <details className="text-xs text-muted">
+              <summary className="cursor-pointer font-semibold">Type it in instead</summary>
+              <p className="mt-2">
+                Site: <span className="font-mono font-bold text-text">{siteUrl}</span>
+              </p>
+              <p className="mt-1">
+                Code:{" "}
+                <span className="font-mono text-xl font-extrabold tracking-widest text-primary">{code.code}</span>
+              </p>
+            </details>
+          </div>
+        </div>
+      )}
+
+      {code && expired && !fresh && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+          <span>This code has expired. Make a new one to pair a phone.</span>
+          <button type="button" onClick={makeCode} disabled={pending} className="rounded-lg bg-white px-3 py-1.5 font-bold text-primary">
+            New code
+          </button>
         </div>
       )}
 

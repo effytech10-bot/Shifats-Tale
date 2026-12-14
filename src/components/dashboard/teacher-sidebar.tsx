@@ -33,6 +33,7 @@ import {
   ScanLine,
   FileQuestion,
   Library,
+  Send,
   Map as MapIcon
 } from "lucide-react";
 
@@ -63,6 +64,7 @@ export const teacherNavItems: NavItem[] = [
   { label: "Exams & Grading", href: "/teacher/exams", icon: GraduationCap },
   { label: "Question Bank", href: "/teacher/question-sets?tab=bank", icon: Library },
   { label: "Question Set Generator", href: "/teacher/question-sets?tab=generate", icon: FileQuestion },
+  { label: "Practice PDFs", href: "/teacher/question-sets?tab=practice", icon: Send },
   { label: "OMR Scanner", href: "/teacher/omr", icon: ScanLine },
   { label: "System Guide", href: "/teacher/guide", icon: MapIcon },
   { label: "Security & Audit Logs", href: "/teacher/audit-logs", icon: ShieldAlert },

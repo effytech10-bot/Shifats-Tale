@@ -11,7 +11,7 @@ export default async function QuestionSetsPage({ searchParams }: { searchParams:
   if (destination !== "TEACHER_DASHBOARD") redirect("/");
 
   const t = Array.isArray(tab) ? tab[0] : tab;
-  const initialTab = t === "bank" || t === "exams" || t === "generate" || t === "extract" ? t : "bank";
+  const initialTab = t === "bank" || t === "exams" || t === "generate" || t === "extract" || t === "practice" ? t : "bank";
 
   return <QuestionSetStudio initialTab={initialTab} />;
 }

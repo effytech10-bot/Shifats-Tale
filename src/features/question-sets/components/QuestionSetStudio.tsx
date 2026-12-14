@@ -1,24 +1,25 @@
 "use client";
 import React, { useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { Check, ClipboardList, FileUp, Library, Loader2, Shuffle } from "lucide-react";
+import { Check, ClipboardList, FileUp, Library, Loader2, Send, Shuffle } from "lucide-react";
 import { Notice, Tabs, cx } from "./ui";
 import { EMPTY_META, ExtractView, type ExtractMeta } from "./ExtractView";
 import { AnswerView } from "./AnswerView";
 import { BankView } from "./BankView";
 import { GeneratorFlow, scrollToTop } from "./generator/GeneratorFlow";
 import { ExamsView } from "./ExamsView";
+import { PracticeView } from "./PracticeView";
 import { buildDraft, type Draft } from "../lib/items";
 import { placementNames, saveItemsToBank } from "../lib/cloud";
 import { useTaxonomy } from "./bank/useTaxonomy";
 import { toBn } from "../lib/layout";
 import type { BankItem, PageDoc } from "../lib/types";
 
-export type Tab = "extract" | "answer" | "bank" | "generate" | "exams";
+export type Tab = "extract" | "answer" | "bank" | "generate" | "exams" | "practice";
 
-const TABS: Tab[] = ["extract", "answer", "bank", "generate", "exams"];
+const TABS: Tab[] = ["extract", "answer", "bank", "generate", "exams", "practice"];
 /** what the tab row shows: the upload tab covers both its steps (cutting, then answers) */
-type View = "bank" | "upload" | "generate" | "exams";
+type View = "bank" | "upload" | "generate" | "exams" | "practice";
 const viewOf = (t: Tab): View => (t === "extract" || t === "answer" ? "upload" : t);
 
 const isTab = (t: string): t is Tab => (TABS as string[]).includes(t);
@@ -44,6 +45,8 @@ export function QuestionSetStudio({ initialTab = "bank" }: { initialTab?: Tab })
   const [draft, setDraft] = useState<Draft | null>(null);
   // questions sent to the generator from the bank or a fresh upload; nonce makes a repeat send count
   const [incoming, setIncoming] = useState<{ items: BankItem[]; nonce: number } | null>(null);
+  // questions sent from the bank to become a practice PDF for students
+  const [practiceIn, setPracticeIn] = useState<{ items: BankItem[]; nonce: number } | null>(null);
   const [bankKey, setBankKey] = useState(0);
   const [examId, setExamId] = useState<string | null>(null);
 
@@ -126,6 +129,7 @@ export function QuestionSetStudio({ initialTab = "bank" }: { initialTab?: Tab })
               { id: "upload", label: "প্রশ্নপত্র আপলোড", icon: FileUp, badge: draft ? "উত্তর বাকি" : pages.length ? `${toBn(pages.length)} পেজ` : undefined },
               { id: "generate", label: "সেট জেনারেটর", icon: Shuffle },
               { id: "exams", label: "পরীক্ষা ও রেজাল্ট", icon: ClipboardList },
+              { id: "practice", label: "ছাত্রদের প্র্যাকটিস", icon: Send },
             ]}
             onChange={(v) => {
               if (v === "upload") setTab(draft ? "answer" : "extract");
@@ -159,8 +163,17 @@ export function QuestionSetStudio({ initialTab = "bank" }: { initialTab?: Tab })
             setTab("generate");
             scrollToTop();
           }}
+          onPractice={(items) => {
+            setPracticeIn({ items, nonce: Date.now() });
+            setTab("practice");
+            scrollToTop();
+          }}
         />
       )}
+      {/* hidden, not unmounted, so a PDF being made keeps going while the teacher looks at the bank */}
+      <div hidden={tab !== "practice"}>
+        <PracticeView taxonomy={taxonomy} incoming={practiceIn} onOpenBank={() => setTab("bank")} />
+      </div>
       {/* hidden, not unmounted, on other tabs, so going to the bank or an exam keeps the sets */}
       <div hidden={tab !== "generate"}>
         <GeneratorFlow

@@ -30,53 +30,92 @@ async function toJpeg(url: string): Promise<{ bytes: Uint8Array; w: number; h: n
   return { bytes: dataUrlBytes(jpeg), w: img.naturalWidth, h: img.naturalHeight };
 }
 
-/** A minimal PDF: one A4 page per image, the JPEG embedded as-is (DCTDecode). */
-export async function pagesToPdf(urls: string[]): Promise<Blob> {
-  const enc = new TextEncoder();
-  const chunks: Uint8Array[] = [];
-  const offsets: number[] = [];
-  let pos = 0;
-  const push = (d: Uint8Array | string) => {
-    const b = typeof d === "string" ? enc.encode(d) : d;
-    chunks.push(b);
-    pos += b.length;
-  };
-  const obj = (n: number, body: () => void) => {
-    offsets[n] = pos;
-    push(`${n} 0 obj\n`);
+/**
+ * A minimal PDF written a page at a time: each page is one JPEG embedded as-is (DCTDecode) on an A4
+ * sheet. Pages are kept only as their compressed bytes, so a long PDF needs little memory.
+ */
+export class PdfWriter {
+  private enc = new TextEncoder();
+  private chunks: Uint8Array[] = [];
+  private offsets: number[] = [];
+  private pos = 0;
+  private pages = 0;
+  private static A4W = 595.28;
+  private static A4H = 841.89;
+
+  constructor() {
+    this.push("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+  }
+
+  private push(d: Uint8Array | string) {
+    const b = typeof d === "string" ? this.enc.encode(d) : d;
+    this.chunks.push(b);
+    this.pos += b.length;
+  }
+
+  private obj(n: number, body: () => void) {
+    this.offsets[n] = this.pos;
+    this.push(`${n} 0 obj\n`);
     body();
-    push("\nendobj\n");
-  };
-  const A4W = 595.28;
-  const A4H = 841.89;
-  const imgs = [];
-  for (const u of urls) imgs.push(await toJpeg(u));
-  const n = imgs.length;
-  // objects: 1 catalog, 2 pages, then per page: page, content, image
-  push("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
-  obj(1, () => push("<< /Type /Catalog /Pages 2 0 R >>"));
-  const kids = imgs.map((_, i) => `${3 + i * 3} 0 R`).join(" ");
-  obj(2, () => push(`<< /Type /Pages /Kids [${kids}] /Count ${n} >>`));
-  imgs.forEach((im, i) => {
-    const p = 3 + i * 3;
-    obj(p, () =>
-      push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${A4W} ${A4H}] /Resources << /XObject << /Im0 ${p + 2} 0 R >> >> /Contents ${p + 1} 0 R >>`),
+    this.push("\nendobj\n");
+  }
+
+  /** Number of pages added so far. */
+  get pageCount() {
+    return this.pages;
+  }
+
+  /** Bytes written so far (about the size of the finished file). */
+  get size() {
+    return this.pos;
+  }
+
+  /** Adds a page holding this JPEG; `gray` when it was encoded with one channel. */
+  addJpeg(bytes: Uint8Array, w: number, h: number, gray = false) {
+    // objects: 1 catalog, 2 pages, then per page: page, content, image
+    const p = 3 + this.pages * 3;
+    const { A4W, A4H } = PdfWriter;
+    this.obj(p, () =>
+      this.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${A4W} ${A4H}] /Resources << /XObject << /Im0 ${p + 2} 0 R >> >> /Contents ${p + 1} 0 R >>`),
     );
     const content = `q ${A4W} 0 0 ${A4H} 0 0 cm /Im0 Do Q`;
-    obj(p + 1, () => push(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`));
-    obj(p + 2, () => {
-      push(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.bytes.length} >>\nstream\n`);
-      push(im.bytes);
-      push("\nendstream");
+    this.obj(p + 1, () => this.push(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`));
+    this.obj(p + 2, () => {
+      this.push(
+        `<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /${gray ? "DeviceGray" : "DeviceRGB"} /BitsPerComponent 8 /Filter /DCTDecode /Length ${bytes.length} >>\nstream\n`,
+      );
+      this.push(bytes);
+      this.push("\nendstream");
     });
-  });
-  const total = 3 + n * 3;
-  const xref = pos;
-  let x = `xref\n0 ${total}\n0000000000 65535 f \n`;
-  for (let i = 1; i < total; i++) x += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
-  push(x);
-  push(`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
-  return new Blob(chunks as BlobPart[], { type: "application/pdf" });
+    this.pages++;
+  }
+
+  /** The finished file. The writer can't be used after this. */
+  finish(): Blob {
+    const n = this.pages;
+    this.obj(1, () => this.push("<< /Type /Catalog /Pages 2 0 R >>"));
+    const kids = Array.from({ length: n }, (_, i) => `${3 + i * 3} 0 R`).join(" ");
+    this.obj(2, () => this.push(`<< /Type /Pages /Kids [${kids}] /Count ${n} >>`));
+    const total = 3 + n * 3;
+    const xref = this.pos;
+    let x = `xref\n0 ${total}\n0000000000 65535 f \n`;
+    for (let i = 1; i < total; i++) x += `${String(this.offsets[i]).padStart(10, "0")} 00000 n \n`;
+    this.push(x);
+    this.push(`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+    const blob = new Blob(this.chunks as BlobPart[], { type: "application/pdf" });
+    this.chunks = [];
+    return blob;
+  }
+}
+
+/** A minimal PDF: one A4 page per image, the JPEG embedded as-is (DCTDecode). */
+export async function pagesToPdf(urls: string[]): Promise<Blob> {
+  const pdf = new PdfWriter();
+  for (const u of urls) {
+    const im = await toJpeg(u);
+    pdf.addJpeg(im.bytes, im.w, im.h);
+  }
+  return pdf.finish();
 }
 
 /** The page images of a PDF written by pagesToPdf, in page order (each is a JPEG embedded as-is). */

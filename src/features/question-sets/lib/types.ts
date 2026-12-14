@@ -53,6 +53,8 @@ export interface QuestionEntry {
   answer: Answer;
   /** number printed on the source sheet (1-based, in extraction order) */
   sourceNo: number;
+  /** the teacher's explanation of the answer (practice PDFs can print it under the question) */
+  explanation?: string;
 }
 
 /** A unit that moves as one piece when shuffling: one question, or a stimulus with its questions. */
@@ -95,6 +97,18 @@ export interface ExamConfig {
   negativeMarks?: number;
   /** a line printed under the header of the first page (empty = none) */
   instruction?: string;
+  /** a practice PDF for students to read: no set box, chapter headings, answers where `answers` says */
+  practice?: PracticeLayout;
+}
+
+/** How a practice PDF is printed. */
+export interface PracticeLayout {
+  /** END: an answer table after the questions (drawn separately) · INLINE: answer and explanation under each question · NONE */
+  answers: "END" | "INLINE" | "NONE";
+  /** pages added after the questions (the answer table), so the page numbers count them */
+  extraPages: number;
+  /** print a heading where each chapter starts (when the questions come from more than one) */
+  chapterHeadings: boolean;
 }
 
 export interface GeneratedSet {

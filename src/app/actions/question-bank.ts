@@ -35,6 +35,7 @@ import {
   deleteTaxonomyNode,
   generatorPool,
   getQuestionsByIds,
+  listAllMatching,
   listQuestions,
   recentQuestionUse,
   type PoolQuestion,
@@ -159,6 +160,18 @@ export async function listQuestionsAction(
   try {
     await requireTeacher();
     return { success: true, data: await listQuestions(createAdminClient(), filter) };
+  } catch (err) {
+    return fail(errorMessage(err));
+  }
+}
+
+/** Every MCQ the filter matches (up to 1000), for picking a whole chapter or topic at once. */
+export async function listAllMatchingAction(
+  filter: BankFilter
+): Promise<ActionResult<{ cards: BankCard[]; capped: boolean; total: number }>> {
+  try {
+    await requireTeacher();
+    return { success: true, data: await listAllMatching(createAdminClient(), filter) };
   } catch (err) {
     return fail(errorMessage(err));
   }

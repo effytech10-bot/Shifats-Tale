@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 const accountId = process.env.CLOUDFLARE_R2_ACCOUNT_ID!;
@@ -32,13 +32,32 @@ export async function generateR2UploadUrl(filename: string, contentType: string)
   return await getSignedUrl(r2Client, command, { expiresIn: 3600 });
 }
 
-export async function generateR2DownloadUrl(filename: string) {
+export async function generateR2DownloadUrl(
+  filename: string,
+  options: { downloadName?: string; inline?: boolean; expiresIn?: number } = {},
+) {
   const command = new GetObjectCommand({
     Bucket: r2BucketName,
     Key: filename,
+    ...(options.downloadName
+      ? {
+          ResponseContentDisposition: `${options.inline ? "inline" : "attachment"}; filename="${options.downloadName.replace(/[^A-Za-z0-9._-]/g, "_")}"`,
+          ResponseContentType: "application/pdf",
+        }
+      : {}),
   });
 
-  return await getSignedUrl(r2Client, command, { expiresIn: 3600 });
+  return await getSignedUrl(r2Client, command, { expiresIn: options.expiresIn ?? 3600 });
+}
+
+/** Size in bytes of an R2 object, or null when it isn't there. */
+export async function r2ObjectSize(filename: string): Promise<number | null> {
+  try {
+    const head = await r2Client.send(new HeadObjectCommand({ Bucket: r2BucketName, Key: filename }));
+    return typeof head.ContentLength === "number" ? head.ContentLength : 0;
+  } catch {
+    return null;
+  }
 }
 
 export async function deleteR2File(filename: string) {

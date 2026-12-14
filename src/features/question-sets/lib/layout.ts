@@ -134,6 +134,10 @@ interface Piece {
   plain?: { w: number; h: number };
   /** a row of our own ক খ গ ঘ bubbles for question `own` (its markers were not found on the scan) */
   own?: number;
+  /** practice PDF: a chapter heading across the column */
+  heading?: string;
+  /** practice PDF: the answer (and its explanation) printed under a question */
+  note?: string;
 }
 
 /** The sizes a part can be printed at (one for a plain part, one for each way of laying its options). */
@@ -142,9 +146,9 @@ const MX = 46; // page side margin
 
 const TOP0 = 34;
 
-function wrapText(text: string, width: number, fontPx: number): string[] {
+function wrapText(text: string, width: number, fontPx: number, bold = true): string[] {
   const probe = document.createElement("canvas").getContext("2d")!;
-  probe.font = `bold ${fontPx}px ${FONT}`;
+  probe.font = `${bold ? "bold " : ""}${fontPx}px ${FONT}`;
   const lines: string[] = [];
   let cur = "";
   for (const w of text.split(/\s+/)) {
@@ -244,20 +248,22 @@ function newPage(cfg: ExamConfig, code: string, pageNo: number) {
     ctx.textAlign = "center";
     ctx.font = `bold 46px ${FONT}`;
     ctx.fillText(cfg.institution || cfg.title || "পরীক্ষা", PAGE_W / 2, y + 42);
-    if (cfg.className) {
+    if (cfg.className && !cfg.practice) {
       ctx.textAlign = "left";
       ctx.font = `bold 26px ${FONT}`;
       ctx.fillText(`শ্রেণি: ${cfg.className}`, MX, y + 38);
     }
-    // set code box (top right)
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = "#111";
-    ctx.strokeRect(PAGE_W - MX - 118, y, 118, 52);
-    ctx.textAlign = "center";
-    ctx.font = `20px ${FONT}`;
-    ctx.fillText("সেট", PAGE_W - MX - 82, y + 34);
-    ctx.font = `bold 38px ${FONT}`;
-    ctx.fillText(code, PAGE_W - MX - 34, y + 40);
+    if (!cfg.practice) {
+      // set code box (top right)
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#111";
+      ctx.strokeRect(PAGE_W - MX - 118, y, 118, 52);
+      ctx.textAlign = "center";
+      ctx.font = `20px ${FONT}`;
+      ctx.fillText("সেট", PAGE_W - MX - 82, y + 34);
+      ctx.font = `bold 38px ${FONT}`;
+      ctx.fillText(code, PAGE_W - MX - 34, y + 40);
+    }
     y += 54;
     if (two) {
       ctx.textAlign = "center";
@@ -270,29 +276,85 @@ function newPage(cfg: ExamConfig, code: string, pageNo: number) {
     ctx.fillRect(MX, y, PAGE_W - 2 * MX, 48);
     ctx.fillStyle = "#fff";
     ctx.font = `bold 28px ${FONT}`;
-    ctx.textAlign = "left";
-    ctx.fillText(`সময়: ${cfg.duration || "-"}`, MX + 16, y + 34);
-    ctx.textAlign = "center";
-    ctx.fillText(`বিষয়: ${cfg.subject || "-"}`, PAGE_W / 2, y + 34);
-    ctx.textAlign = "right";
-    ctx.fillText(`পূর্ণমান: ${cfg.fullMarks || "-"}`, PAGE_W - MX - 16, y + 34);
+    if (cfg.practice) {
+      ctx.textAlign = "left";
+      ctx.fillText(`বিষয়: ${cfg.subject || "-"}`, MX + 16, y + 34);
+      if (cfg.className) {
+        ctx.textAlign = "center";
+        ctx.fillText(`শ্রেণি: ${cfg.className}`, PAGE_W / 2, y + 34);
+      }
+      ctx.textAlign = "right";
+      ctx.fillText(cfg.fullMarks, PAGE_W - MX - 16, y + 34);
+    } else {
+      ctx.textAlign = "left";
+      ctx.fillText(`সময়: ${cfg.duration || "-"}`, MX + 16, y + 34);
+      ctx.textAlign = "center";
+      ctx.fillText(`বিষয়: ${cfg.subject || "-"}`, PAGE_W / 2, y + 34);
+      ctx.textAlign = "right";
+      ctx.fillText(`পূর্ণমান: ${cfg.fullMarks || "-"}`, PAGE_W - MX - 16, y + 34);
+    }
     ctx.fillStyle = "#111";
     drawInstruction(ctx, cfg, y + 48);
   } else {
     ctx.textAlign = "left";
     ctx.font = `22px ${FONT}`;
-    ctx.fillText(`${cfg.institution || cfg.title || "পরীক্ষা"} · সেট ${code}`, MX, y + 24);
+    ctx.fillText(
+      cfg.practice ? [cfg.institution, cfg.title].filter(Boolean).join(" · ") || "প্র্যাকটিস" : `${cfg.institution || cfg.title || "পরীক্ষা"} · সেট ${code}`,
+      MX,
+      y + 24,
+    );
     ctx.fillRect(MX, y + 32, PAGE_W - 2 * MX, 2);
   }
   return { c, ctx, roll };
 }
 
-function footer(ctx: CanvasRenderingContext2D, code: string, pageNo: number, total: number) {
+function footer(ctx: CanvasRenderingContext2D, code: string, pageNo: number, total: number, practice = false) {
   if (total < 2) return;
   ctx.fillStyle = "#555";
   ctx.textAlign = "center";
   ctx.font = `18px ${FONT}`;
-  ctx.fillText(`সেট ${code} · পৃষ্ঠা ${toBn(pageNo)}/${toBn(total)}`, PAGE_W / 2, PAGE_H - 18);
+  ctx.fillText(practice ? `পৃষ্ঠা ${toBn(pageNo)}/${toBn(total)}` : `সেট ${code} · পৃষ্ঠা ${toBn(pageNo)}/${toBn(total)}`, PAGE_W / 2, PAGE_H - 18);
+}
+
+/** Hooks for long papers (practice PDFs): each page is handed over as it is drawn instead of kept. */
+export interface BuildHooks {
+  /** called with every finished page; when given, the result's `pages` stays empty */
+  onPage?: (page: HTMLCanvasElement, index: number, total: number) => Promise<void> | void;
+  onProgress?: (done: number, total: number) => void;
+}
+
+/** The answer line printed under a practice question: "উত্তর: খ · <explanation, shortened>". */
+export function inlineAnswer(answer: Answer, explanation: string | undefined, max = 260): string {
+  const ex = (explanation ?? "").replace(/\s+/g, " ").trim();
+  const short = ex.length > max ? `${ex.slice(0, max - 1).trimEnd()}…` : ex;
+  return [`উত্তর: ${answer || "-"}`, short].filter(Boolean).join(" · ");
+}
+
+/**
+ * Loads and measures every picture of these questions ahead, a few at a time, so a long paper does
+ * not wait on its pictures one by one. Reports how many are done.
+ */
+export async function preloadItems(items: BankItem[], onProgress?: (done: number, total: number) => void, concurrency = 6): Promise<void> {
+  const parts = items.flatMap((it) => [...it.stimulus, ...it.questions.flatMap((q) => q.parts)]);
+  let next = 0;
+  let done = 0;
+  const worker = async () => {
+    while (next < parts.length) {
+      const p = parts[next++];
+      try {
+        await inkFor(p);
+      } catch {
+        /* a missing picture fails later, where it is drawn */
+      }
+      onProgress?.(++done, parts.length);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, parts.length) }, worker));
+}
+
+/** Lets go of the pictures loaded for drawing (a long practice PDF holds many). */
+export function clearImageCache(): void {
+  imgCache.clear();
 }
 
 /**
@@ -303,7 +365,13 @@ function footer(ctx: CanvasRenderingContext2D, code: string, pageNo: number, tot
  * takes the least height. With "fit on one page" the size is the largest at which everything fits.
  * Columns are filled top to bottom; the last page is balanced and left-over room is shared out.
  */
-export async function buildSet(items: BankItem[], cfg: ExamConfig, code: string, optionSeed: number | null = null): Promise<GeneratedSet> {
+export async function buildSet(
+  items: BankItem[],
+  cfg: ExamConfig,
+  code: string,
+  optionSeed: number | null = null,
+  hooks: BuildHooks = {},
+): Promise<GeneratedSet> {
   await ensureFont();
   const cols = Math.min(3, Math.max(1, cfg.columns || 2));
   const gap = 26;
@@ -313,8 +381,12 @@ export async function buildSet(items: BankItem[], cfg: ExamConfig, code: string,
   const pieces: Piece[][] = [];
   const answers: Answer[] = [];
   let qn = 0;
+  let lastChapter: string | null = null;
   for (const it of items) {
     const unit: Piece[] = [];
+    // a practice PDF names each chapter where it starts; the heading moves with the first question
+    if (cfg.practice?.chapterHeadings && it.chapter !== lastChapter) unit.push({ heading: it.chapter || "অন্যান্য" });
+    lastChapter = it.chapter;
     if (it.kind === "group") {
       const nums = it.questions.map((_, i) => qn + 1 + i);
       unit.push({ text: (cfg.stimulusText || DEFAULT_STIMULUS_TEXT).replace("{q}", numberList(nums)) });
@@ -349,11 +421,12 @@ export async function buildSet(items: BankItem[], cfg: ExamConfig, code: string,
       }
       // a scannable paper needs bubbles for every question: our own row when the scan's were not found
       if (cfg.scannable && oi < 0) unit.push({ own: qi });
+      if (cfg.practice?.answers === "INLINE") unit.push({ note: inlineAnswer(answer, q.explanation) });
     }
     pieces.push(unit);
   }
 
-  type Measured = { k: number; h: number; choice: number; lines?: string[]; fontPx?: number; bubble?: number };
+  type Measured = { k: number; h: number; choice: number; lines?: string[]; fontPx?: number; bubble?: number; kind?: "heading" | "note" };
   const probe = document.createElement("canvas").getContext("2d")!;
   const gutterOf = (ts: number) => {
     probe.font = `bold ${Math.round(27 * ts)}px ${FONT}`;
@@ -397,6 +470,16 @@ export async function buildSet(items: BankItem[], cfg: ExamConfig, code: string,
     const pieceGap = Math.max(2, Math.round(3 * ts));
     const unitGap = Math.max(4, Math.round(10 * ts));
     const measure = (pc: Piece): Measured => {
+      if (pc.heading != null) {
+        const fontPx = Math.round(textPx * 1.05);
+        const lines = wrapText(pc.heading, colW - 24, fontPx);
+        return { k: 1, h: lines.length * Math.round(fontPx * 1.35) + Math.round(fontPx * 0.7), choice: 0, lines, fontPx, kind: "heading" };
+      }
+      if (pc.note != null) {
+        const fontPx = Math.max(13, Math.round(textPx * 0.82));
+        const lines = wrapText(pc.note, colW - gutter, fontPx, false);
+        return { k: 1, h: lines.length * Math.round(fontPx * 1.35) + 2, choice: 0, lines, fontPx, kind: "note" };
+      }
       if (pc.own != null) return { k: 1, h: Math.round(textPx * 1.7), choice: 0, bubble: Math.round(textPx * 1.25) };
       if (pc.text != null) {
         const lines = wrapText(pc.text, colW, textPx);
@@ -497,7 +580,7 @@ export async function buildSet(items: BankItem[], cfg: ExamConfig, code: string,
       const x0 = MX + s.col * (colW + gap);
       const p = pc.part;
       const d = p ? dimsOf(pc)[me.choice] : null;
-      const left = pc.own != null ? x0 + m.gutter : p && isQ(pc) ? Math.max(x0, x0 + m.gutter - p.numberW * me.k) : x0;
+      const left = pc.own != null || pc.note != null ? x0 + m.gutter : p && isQ(pc) ? Math.max(x0, x0 + m.gutter - p.numberW * me.k) : x0;
       pagesPlaced[s.page][s.col].push({
         piece: pc,
         x: left,
@@ -511,6 +594,7 @@ export async function buildSet(items: BankItem[], cfg: ExamConfig, code: string,
   );
   const urls: string[] = [];
   let scan: GeneratedSet["scan"] = null;
+  const printedTotal = total + (cfg.practice?.extraPages ?? 0);
   for (let pi = 0; pi < total; pi++) {
     const { c, ctx, roll } = newPage(cfg, code, pi + 1);
     const cap: ScanCapture = { roll, questions: answers.map(() => null) };
@@ -543,6 +627,26 @@ export async function buildSet(items: BankItem[], cfg: ExamConfig, code: string,
           cap.questions[p.piece.own] = { rects, own: true };
           continue;
         }
+        if (p.me.kind === "heading") {
+          const fs = p.me.fontPx!;
+          const lh = Math.round(fs * 1.35);
+          ctx.fillStyle = "#e6e6e6";
+          ctx.fillRect(MX + ci * (colW + gap), p.y, colW, p.h - Math.round(fs * 0.2));
+          ctx.fillStyle = "#111";
+          ctx.textAlign = "center";
+          ctx.font = `bold ${fs}px ${FONT}`;
+          p.me.lines!.forEach((l, i) => ctx.fillText(l, MX + ci * (colW + gap) + colW / 2, p.y + Math.round(fs * 0.25) + i * lh + fs * 1.02));
+          continue;
+        }
+        if (p.me.kind === "note") {
+          const fs = p.me.fontPx!;
+          const lh = Math.round(fs * 1.35);
+          ctx.fillStyle = "#333";
+          ctx.textAlign = "left";
+          ctx.font = `${fs}px ${FONT}`;
+          p.me.lines!.forEach((l, i) => ctx.fillText(l, p.x, p.y + i * lh + fs * 1.02));
+          continue;
+        }
         if (p.me.lines) {
           ctx.fillStyle = "#111";
           ctx.textAlign = "left";
@@ -570,9 +674,11 @@ export async function buildSet(items: BankItem[], cfg: ExamConfig, code: string,
         }
       }
     }
-    footer(ctx, code, pi + 1, total);
+    footer(ctx, code, pi + 1, printedTotal, !!cfg.practice);
     if (cfg.scannable && total === 1) scan = toPaperLayout(ctx, cap);
-    urls.push(c.toDataURL("image/jpeg", 0.92));
+    if (hooks.onPage) await hooks.onPage(c, pi, total);
+    else urls.push(c.toDataURL("image/jpeg", 0.92));
+    hooks.onProgress?.(pi + 1, total);
   }
   return {
     code,

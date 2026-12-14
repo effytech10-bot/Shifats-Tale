@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { TeacherSidebar } from "./teacher-sidebar";
 import { DashboardHeader } from "./dashboard-header";
 import { MobileDashboardNav } from "./mobile-dashboard-nav";
+import { GuideButton, GuideProvider } from "@/components/guide/page-guide";
 
 interface TeacherShellProps {
   children: React.ReactNode;
@@ -32,6 +33,7 @@ export function TeacherShell({
   }, [pathname, adminMode]);
 
   return (
+    <GuideProvider role="TEACHER">
     <div className="authenticated-shell flex h-screen w-screen bg-bg-soft text-text overflow-hidden">
       {/* Desktop sidebar */}
       <TeacherSidebar 
@@ -61,9 +63,13 @@ export function TeacherShell({
 
         {/* Scrollable Main Content Container */}
         <main className="flex-1 overflow-y-auto px-6 py-8 focus:outline-none">
-          <div className="mx-auto max-w-7xl">{children}</div>
+          <div className="mx-auto max-w-7xl">
+            <GuideButton variant="inline" />
+            {children}
+          </div>
         </main>
       </div>
     </div>
+    </GuideProvider>
   );
 }

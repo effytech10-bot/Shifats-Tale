@@ -32,7 +32,8 @@ import {
   WalletCards,
   ScanLine,
   FileQuestion,
-  Library
+  Library,
+  Map as MapIcon
 } from "lucide-react";
 
 interface SidebarProps {
@@ -63,6 +64,7 @@ export const teacherNavItems: NavItem[] = [
   { label: "Question Bank", href: "/teacher/question-sets?tab=bank", icon: Library },
   { label: "Question Set Generator", href: "/teacher/question-sets?tab=generate", icon: FileQuestion },
   { label: "OMR Scanner", href: "/teacher/omr", icon: ScanLine },
+  { label: "System Guide", href: "/teacher/guide", icon: MapIcon },
   { label: "Security & Audit Logs", href: "/teacher/audit-logs", icon: ShieldAlert },
   { label: "Notifications", href: "/teacher/notifications", icon: Bell },
   { label: "My Profile", href: "/teacher/profile", icon: User },

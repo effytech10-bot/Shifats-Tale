@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { Menu, LogOut, User, Bell, ChevronDown } from "lucide-react";
+import { GuideButton } from "@/components/guide/page-guide";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
@@ -156,6 +157,9 @@ export function DashboardHeader({
             </button>
           </div>
         )}
+        {/* This page's step-by-step guide (on phones it sits at the top of the page instead) */}
+        <GuideButton variant="header" />
+
         {/* Notification Bell */}
         <button
           onClick={() => router.push(role === "STUDENT" ? "/student/notifications" : "/teacher/notifications")}

@@ -6,7 +6,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { BookOpenCheck, Eye, FileDown, Library, RefreshCw, Send, Trash2, Users } from "lucide-react";
+import { BookOpenCheck, ClipboardCheck, Eye, FileDown, Library, RefreshCw, Send, Trash2, Users } from "lucide-react";
 import { Btn, Card, Check, ConfirmDialog, EmptyState, Field, Notice, Pill, Segmented, Skeleton, cx, inputCls, textareaCls } from "./ui";
 import { toBn } from "../lib/layout";
 import { makePracticePdf, sortForPractice, type PracticeProgress } from "../lib/practice-pdf";
@@ -19,7 +19,9 @@ import {
   practicePdfUrlAction,
   preparePracticeUploadAction,
   sendPracticeSetAction,
+  listSelfExamScoresAction,
   type PracticeBatch,
+  type SelfExamScoreRow,
 } from "@/app/actions/practice";
 import {
   ANSWER_PLACES,
@@ -33,6 +35,7 @@ import {
   type PracticeSetRow,
 } from "@/lib/practice/model";
 import { DEFAULT_INSTITUTION } from "@/lib/question-sets/generator";
+import { MAX_ATTEMPTS_LIMIT, MAX_SELF_EXAM_QUESTIONS, bnNumber, selfExamSheetConfig, selfExamUrl, type PracticeKind } from "@/lib/practice/self-exam";
 import type { Taxonomy } from "@/lib/question-bank/model";
 
 const SENDER_KEY = "practice-sender-name";
@@ -115,6 +118,13 @@ function Composer({ items, onCancel, onSent }: { items: BankItem[]; onCancel: ()
   const [opensAt, setOpensAt] = useState("");
   const [closesAt, setClosesAt] = useState("");
   const [notify, setNotify] = useState(true);
+  // self exam: questions plus an OMR sheet; the id is fixed now because the sheet's QR code holds it
+  const [kind, setKind] = useState<PracticeKind>("READ");
+  const [examId] = useState(() => crypto.randomUUID());
+  const [marks, setMarks] = useState("1");
+  const [negative, setNegative] = useState("0");
+  const [minutes, setMinutes] = useState("");
+  const [maxAttempts, setMaxAttempts] = useState("");
   const [batches, setBatches] = useState<PracticeBatch[] | null>(null);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [built, setBuilt] = useState<Built[] | null>(null);
@@ -142,12 +152,25 @@ function Composer({ items, onCancel, onSent }: { items: BankItem[]; onCancel: ()
   // any change to what is printed makes the PDF stale
   useEffect(() => {
     if (builtRef.current) dropBuilt();
-  }, [title, note, answers, columns, split, dropBuilt]);
+  }, [title, note, answers, columns, split, kind, marks, negative, minutes, dropBuilt]);
+
+  const exam = kind === "SELF_EXAM";
+  const marksN = Number(marks);
+  const negativeN = Number(negative || 0);
+  const minutesN = minutes.trim() ? Number(minutes) : null;
+  const attemptsN = maxAttempts.trim() ? Number(maxAttempts) : null;
+  const examTooBig = exam && total > MAX_SELF_EXAM_QUESTIONS;
+  const examBad =
+    exam &&
+    (!(marksN > 0 && marksN <= 100) ||
+      !(negativeN >= 0 && negativeN <= 100) ||
+      (minutesN !== null && !(Number.isInteger(minutesN) && minutesN >= 1 && minutesN <= 600)) ||
+      (attemptsN !== null && !(Number.isInteger(attemptsN) && attemptsN >= 1 && attemptsN <= MAX_ATTEMPTS_LIMIT)));
 
   const parts: Part[] = useMemo(() => {
-    if (!split || chapters.length < 2) return [{ title, chapters, items }];
+    if (kind === "SELF_EXAM" || !split || chapters.length < 2) return [{ title, chapters, items }];
     return chapters.map((ch) => ({ title: `${title} (${ch})`, chapters: [ch], items: items.filter((it) => (it.chapter || "অন্যান্য") === ch) }));
-  }, [split, chapters, items, title]);
+  }, [split, chapters, items, title, kind]);
 
   const noAnswer = useMemo(() => items.flatMap((it) => it.questions).filter((q) => !q.answer).length, [items]);
   const studentsChosen = (batches ?? []).filter((b) => chosen.has(b.id)).reduce((t, b) => t + b.students, 0);
@@ -155,6 +178,14 @@ function Composer({ items, onCancel, onSent }: { items: BankItem[]; onCancel: ()
   const build = async () => {
     if (!title.trim()) {
       toast.error("PDF এর একটা নাম দিন।");
+      return;
+    }
+    if (examTooBig) {
+      toast.error(`সেলফ পরীক্ষায় সর্বোচ্চ ${toBn(MAX_SELF_EXAM_QUESTIONS)}টা প্রশ্ন।`);
+      return;
+    }
+    if (examBad) {
+      toast.error("নম্বর, সময় আর কতবার দেওয়া যাবে, ঠিকমতো লিখুন।");
       return;
     }
     dropBuilt();
@@ -172,12 +203,40 @@ function Composer({ items, onCancel, onSent }: { items: BankItem[]; onCancel: ()
             className: first?.className ?? "",
             note: note.trim(),
             columns,
-            answers,
+            answers: exam ? "NONE" : answers,
             sizePct: 100,
+            ...(exam
+              ? {
+                  fullMarks: [
+                    `প্রশ্ন: ${toBn(total)}টি`,
+                    `পূর্ণমান: ${bnNumber(total * marksN)}`,
+                    minutesN ? `সময়: ${toBn(minutesN)} মিনিট` : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · "),
+                  sheet: {
+                    config: selfExamSheetConfig({
+                      questionCount: total,
+                      title: p.title.trim(),
+                      subject: first?.subject ?? "",
+                      className: first?.className ?? "",
+                      institution: DEFAULT_INSTITUTION,
+                    }),
+                    qrText: selfExamUrl(window.location.origin, examId),
+                    footer: [
+                      `প্রতিটা সঠিক উত্তরে ${bnNumber(marksN)}` +
+                        (negativeN > 0 ? `, ভুলে −${bnNumber(negativeN)}` : ", ভুলে নম্বর কাটে না") +
+                        (minutesN ? ` · সময় ${toBn(minutesN)} মিনিট` : "") +
+                        " · রোল লেখা লাগবে না",
+                      "শিট পূরণ করে OMR স্ক্যানার অ্যাপের ছাত্র মোডে QR কোড আর শিট স্ক্যান করো। নম্বর আর সঠিক উত্তর সাথে সাথে দেখবে।",
+                    ],
+                  },
+                }
+              : {}),
           },
           (pr: PracticeProgress) =>
             setProgress(
-              `${label}${pr.stage === "pictures" ? "প্রশ্নের ছবি আনছি" : pr.stage === "pages" ? "পাতা বানাচ্ছি" : "উত্তরমালা বানাচ্ছি"} ${toBn(pr.done)}/${toBn(pr.total)}`
+              `${label}${pr.stage === "pictures" ? "প্রশ্নের ছবি আনছি" : pr.stage === "pages" ? "পাতা বানাচ্ছি" : pr.stage === "sheet" ? "OMR শিট বানাচ্ছি" : "উত্তরমালা বানাচ্ছি"} ${toBn(pr.done)}/${toBn(pr.total)}`
             )
         );
         out.push({ ...p, ...res });
@@ -211,7 +270,7 @@ function Composer({ items, onCancel, onSent }: { items: BankItem[]; onCancel: ()
       for (let i = 0; i < built.length; i++) {
         const b = built[i];
         setProgress(built.length > 1 ? `পাঠাচ্ছি ${toBn(i + 1)}/${toBn(built.length)}...` : "PDF আপলোড করছি...");
-        const up = await preparePracticeUploadAction();
+        const up = await preparePracticeUploadAction(exam ? examId : undefined);
         if (!up.success) throw new Error(up.message);
         const put = await fetch(up.data.url, { method: "PUT", body: b.blob, headers: { "Content-Type": "application/pdf" } });
         if (!put.ok) {
@@ -228,8 +287,10 @@ function Composer({ items, onCancel, onSent }: { items: BankItem[]; onCancel: ()
           className: first?.className ?? "",
           chapters: b.chapters.join(", ").slice(0, 400),
           questionIds: b.items.flatMap((it) => it.questions.map((q) => q.id)),
-          answerPlace: answers,
+          answerPlace: exam ? "NONE" : answers,
           columns,
+          kind,
+          ...(exam ? { marksPerQuestion: marksN, negativeMarks: negativeN, durationMinutes: minutesN, maxAttempts: attemptsN } : {}),
           pageCount: b.pageCount,
           pdfBytes: b.blob.size,
           batchIds: Array.from(chosen),
@@ -245,7 +306,7 @@ function Composer({ items, onCancel, onSent }: { items: BankItem[]; onCancel: ()
         notified = Math.max(notified, res.data.notified);
       }
       toast.success(
-        `${built.length > 1 ? `${toBn(sent)}টা PDF` : "PDF টা"} পাঠানো হয়েছে।` + (notified ? ` ${toBn(notified)} জন ছাত্র নোটিফিকেশন পেয়েছে।` : ""),
+        `${exam ? "সেলফ পরীক্ষা" : built.length > 1 ? `${toBn(sent)}টা PDF` : "PDF টা"} পাঠানো হয়েছে।` + (notified ? ` ${toBn(notified)} জন ছাত্র নোটিফিকেশন পেয়েছে।` : ""),
         { duration: 6000 }
       );
       onSent();
@@ -270,7 +331,7 @@ function Composer({ items, onCancel, onSent }: { items: BankItem[]; onCancel: ()
     <Card className="space-y-5 p-5 sm:p-6">
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
-          <h2 className="text-xl font-bold text-text">ছাত্রদের প্র্যাকটিস PDF</h2>
+          <h2 className="text-xl font-bold text-text">{exam ? "ছাত্রদের সেলফ পরীক্ষা" : "ছাত্রদের প্র্যাকটিস PDF"}</h2>
           <p className="mt-1 text-[15px] text-muted">
             {toBn(total)}টা প্রশ্ন · {chapters.length > 3 ? `${toBn(chapters.length)}টা অধ্যায়` : chapters.join(", ")}
           </p>
@@ -279,8 +340,34 @@ function Composer({ items, onCancel, onSent }: { items: BankItem[]; onCancel: ()
           বাদ দাও
         </Btn>
       </div>
-      {noAnswer > 0 && answers !== "NONE" && (
-        <Notice tone="warning">{toBn(noAnswer)}টা প্রশ্নের উত্তর দেওয়া নেই। PDF এ সেগুলোর উত্তরের জায়গায় "-" থাকবে।</Notice>
+      <div className="grid gap-1.5">
+        <p className="text-sm font-semibold text-muted">কী পাঠাবেন</p>
+        <Segmented<PracticeKind>
+          label="কী পাঠাবেন"
+          value={kind}
+          onChange={setKind}
+          options={[
+            { value: "READ", label: "পড়ার PDF", title: "প্রশ্ন আর উত্তর, পড়ে নিজে যাচাই করার জন্য" },
+            { value: "SELF_EXAM", label: "সেলফ পরীক্ষা", title: "প্রশ্ন আর শেষ পাতায় OMR শিট; অ্যাপে স্ক্যান করলে নম্বর" },
+          ]}
+        />
+        <p className="text-sm text-muted">
+          {exam
+            ? "PDF এর শেষ পাতায় QR কোডসহ OMR শিট থাকবে। ছাত্র শিট পূরণ করে অ্যাপে স্ক্যান করলে নম্বর আর সঠিক উত্তর সাথে সাথে দেখবে। এই নম্বর আসল পরীক্ষার ফলাফলে যোগ হয় না।"
+            : "প্রশ্ন আর উত্তর, ছাত্ররা পড়ে নিজে মিলিয়ে নেবে।"}
+        </p>
+      </div>
+      {examTooBig && (
+        <Notice tone="danger">
+          সেলফ পরীক্ষায় সর্বোচ্চ {toBn(MAX_SELF_EXAM_QUESTIONS)}টা প্রশ্ন (একটা OMR শিটে যত ধরে)। এখন {toBn(total)}টা বাছাই আছে, ব্যাংকে গিয়ে কিছু বাদ দিন।
+        </Notice>
+      )}
+      {noAnswer > 0 && (exam || answers !== "NONE") && (
+        <Notice tone="warning">
+          {exam
+            ? `${toBn(noAnswer)}টা প্রশ্নের উত্তর ব্যাংকে দেওয়া নেই। সেগুলো নম্বরে ধরা হবে না; ব্যাংকে উত্তর দিলে পরের জমা থেকে ধরা হবে।`
+            : `${toBn(noAnswer)}টা প্রশ্নের উত্তর দেওয়া নেই। PDF এ সেগুলোর উত্তরের জায়গায় "-" থাকবে।`}
+        </Notice>
       )}
 
       <div className="grid gap-4 md:grid-cols-2">
@@ -293,8 +380,25 @@ function Composer({ items, onCancel, onSent }: { items: BankItem[]; onCancel: ()
         {(id) => <textarea id={id} rows={2} className={textareaCls} value={note} maxLength={300} placeholder="যেমন: শুক্রবারের আগে শেষ করো" onChange={(e) => setNote(e.target.value)} />}
       </Field>
 
+      {exam && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Field label="প্রতি প্রশ্নে নম্বর">
+            {(id) => <input id={id} type="number" inputMode="decimal" min={0.25} max={100} step={0.25} className={inputCls} value={marks} onChange={(e) => setMarks(e.target.value)} />}
+          </Field>
+          <Field label="ভুলে কাটা যাবে" hint="০ = কাটবে না">
+            {(id) => <input id={id} type="number" inputMode="decimal" min={0} max={100} step={0.25} className={inputCls} value={negative} onChange={(e) => setNegative(e.target.value)} />}
+          </Field>
+          <Field label="সময় (মিনিট)" hint="খালি = লেখা থাকবে না">
+            {(id) => <input id={id} type="number" inputMode="numeric" min={1} max={600} className={inputCls} value={minutes} placeholder={toBn(total)} onChange={(e) => setMinutes(e.target.value)} />}
+          </Field>
+          <Field label="কতবার দেওয়া যাবে" hint="খালি = যতবার ইচ্ছা">
+            {(id) => <input id={id} type="number" inputMode="numeric" min={1} max={MAX_ATTEMPTS_LIMIT} className={inputCls} value={maxAttempts} onChange={(e) => setMaxAttempts(e.target.value)} />}
+          </Field>
+        </div>
+      )}
+
       <div className="grid gap-4 md:grid-cols-2">
-        <div className="grid gap-1.5">
+        {!exam && <div className="grid gap-1.5">
           <p className="text-sm font-semibold text-muted">উত্তর কোথায় থাকবে</p>
           <Segmented<AnswerPlace>
             label="উত্তর কোথায় থাকবে"
@@ -303,7 +407,7 @@ function Composer({ items, onCancel, onSent }: { items: BankItem[]; onCancel: ()
             options={ANSWER_PLACES.map((a) => ({ value: a, label: a === "END" ? "শেষ পাতায়" : a === "INLINE" ? "প্রশ্নের নিচে" : "নেই", title: ANSWER_PLACE_LABEL[a] }))}
           />
           <p className="text-sm text-muted">{ANSWER_PLACE_HINT[answers]}</p>
-        </div>
+        </div>}
         <div className="grid gap-1.5">
           <p className="text-sm font-semibold text-muted">কলাম</p>
           <Segmented<1 | 2 | 3>
@@ -319,7 +423,7 @@ function Composer({ items, onCancel, onSent }: { items: BankItem[]; onCancel: ()
           <p className="text-sm text-muted">২ কলামে পাতা কম লাগে আর লেখা পড়তেও সহজ।</p>
         </div>
       </div>
-      {chapters.length > 1 && (
+      {chapters.length > 1 && !exam && (
         <Check checked={split} onChange={setSplit} hint={`${toBn(chapters.length)}টা অধ্যায়ের প্রতিটা আলাদা PDF হয়ে যাবে। বড় PDF ফোনে খুলতে কষ্ট হলে কাজে লাগে।`}>
           অধ্যায় ধরে আলাদা PDF
         </Check>
@@ -367,7 +471,7 @@ function Composer({ items, onCancel, onSent }: { items: BankItem[]; onCancel: ()
         <Field label="কবে থেকে দেখাবে (খালি = এখনই)">
           {(id) => <input id={id} type="datetime-local" className={inputCls} value={opensAt} onChange={(e) => setOpensAt(e.target.value)} />}
         </Field>
-        <Field label="কবে পর্যন্ত দেখাবে (খালি = সবসময়)">
+        <Field label={exam ? "কবে পর্যন্ত জমা নেবে (খালি = সবসময়)" : "কবে পর্যন্ত দেখাবে (খালি = সবসময়)"}>
           {(id) => <input id={id} type="datetime-local" className={inputCls} value={closesAt} onChange={(e) => setClosesAt(e.target.value)} />}
         </Field>
       </div>
@@ -413,7 +517,7 @@ function Composer({ items, onCancel, onSent }: { items: BankItem[]; onCancel: ()
       )}
 
       <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">
-        <Btn icon={built ? RefreshCw : Eye} busy={!!progress && !sending} disabled={busy} onClick={() => void build()}>
+        <Btn icon={built ? RefreshCw : Eye} busy={!!progress && !sending} disabled={busy || examTooBig} onClick={() => void build()}>
           {built ? "আবার বানাও" : "PDF বানিয়ে দেখো"}
         </Btn>
         <Btn variant="primary" icon={Send} busy={sending} disabled={!built || busy || !!tooBig || !chosen.size} onClick={() => void send()}>
@@ -494,7 +598,10 @@ function SentList({ refreshKey }: { refreshKey: number }) {
               <Card key={s.id} className="space-y-3 p-4">
                 <div className="flex items-start gap-2">
                   <div className="min-w-0 flex-1">
-                    <h3 className="text-base font-bold text-text">{s.title}</h3>
+                    <h3 className="text-base font-bold text-text">
+                      {s.kind === "SELF_EXAM" && <ClipboardCheck className="mr-1 inline h-4 w-4 text-primary" aria-label="সেলফ পরীক্ষা" />}
+                      {s.title}
+                    </h3>
                     <p className="text-sm text-muted">
                       {toBn(s.questionCount)}টা প্রশ্ন · {toBn(s.pageCount)} পাতা · {bnSize(s.pdfBytes)} · {bnDate(s.createdAt)}
                     </p>
@@ -505,9 +612,17 @@ function SentList({ refreshKey }: { refreshKey: number }) {
                   <Users className="h-4 w-4 shrink-0 text-muted" aria-hidden />
                   {s.batches.map((b) => b.name).join(", ") || "ব্যাচ নেই"}
                 </p>
-                <p className="text-[15px] text-muted">
-                  {toBn(s.students)} জনের মধ্যে <b className="text-text">{toBn(s.readers)} জন</b> নামিয়েছে · উত্তর: {ANSWER_PLACE_LABEL[s.answerPlace]}
-                </p>
+                {s.kind === "SELF_EXAM" ? (
+                  <p className="text-[15px] text-muted">
+                    সেলফ পরীক্ষা · {toBn(s.students)} জনের মধ্যে <b className="text-text">{toBn(s.attemptStudents)} জন</b> জমা দিয়েছে
+                    {s.attempts > s.attemptStudents ? ` (মোট ${toBn(s.attempts)} বার)` : ""} · {toBn(s.readers)} জন নামিয়েছে
+                  </p>
+                ) : (
+                  <p className="text-[15px] text-muted">
+                    {toBn(s.students)} জনের মধ্যে <b className="text-text">{toBn(s.readers)} জন</b> নামিয়েছে · উত্তর: {ANSWER_PLACE_LABEL[s.answerPlace]}
+                  </p>
+                )}
+                {s.kind === "SELF_EXAM" && s.attempts > 0 && <SelfExamScores setId={s.id} />}
                 <div className="flex flex-wrap gap-2">
                   <Btn icon={Eye} onClick={() => void open(s.id)}>
                     PDF খোলো
@@ -529,8 +644,50 @@ function SentList({ refreshKey }: { refreshKey: number }) {
         onCancel={() => setRemoving(null)}
         onConfirm={() => void remove()}
       >
-        "{removing?.title}" ছাত্রদের তালিকা থেকে চলে যাবে আর ফাইলটা মুছে যাবে। প্রশ্নগুলো ব্যাংকে থাকবে।
+        "{removing?.title}" ছাত্রদের তালিকা থেকে চলে যাবে আর ফাইলটা মুছে যাবে।
+        {removing?.kind === "SELF_EXAM" ? " ছাত্রদের জমা দেওয়া সেলফ পরীক্ষার নম্বরও মুছে যাবে।" : ""} প্রশ্নগুলো ব্যাংকে থাকবে।
       </ConfirmDialog>
     </section>
+  );
+}
+
+/** Who submitted a self exam and their best score, opened on a tap. */
+function SelfExamScores({ setId }: { setId: string }) {
+  const [rows, setRows] = useState<SelfExamScoreRow[] | null>(null);
+  const [open, setOpen] = useState(false);
+  const toggle = async () => {
+    setOpen((o) => !o);
+    if (rows) return;
+    const r = await listSelfExamScoresAction(setId);
+    if (r.success) setRows(r.data.rows);
+    else {
+      toast.error(r.message);
+      setRows([]);
+    }
+  };
+  return (
+    <div className="space-y-2">
+      <Btn variant="ghost" onClick={() => void toggle()} aria-expanded={open}>
+        {open ? "নম্বর লুকাও" : "ছাত্রদের নম্বর দেখো"}
+      </Btn>
+      {open &&
+        (rows === null ? (
+          <Skeleton className="h-16 w-full" />
+        ) : rows.length === 0 ? (
+          <p className="text-sm text-muted">কেউ জমা দেয়নি।</p>
+        ) : (
+          <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line text-[15px]">
+            {rows.map((r) => (
+              <li key={r.studentId} className="flex items-center gap-2 px-3 py-2">
+                <span className="min-w-0 flex-1 truncate text-text">{r.name || r.code}</span>
+                <span className="text-sm text-muted">{toBn(r.attempts)} বার</span>
+                <b className="text-text">
+                  {bnNumber(r.best)}/{bnNumber(r.total)}
+                </b>
+              </li>
+            ))}
+          </ul>
+        ))}
+    </div>
   );
 }

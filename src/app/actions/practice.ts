@@ -32,6 +32,7 @@ function errorMessage(err: unknown) {
 function refresh() {
   revalidatePath("/teacher/question-sets");
   revalidatePath("/student/practice");
+  revalidatePath("/student/self-exams");
 }
 
 export interface PracticeBatch {
@@ -74,11 +75,20 @@ export async function listPracticeBatchesAction(): Promise<ActionResult<{ batche
   }
 }
 
-/** A new practice id and a one-hour link to upload its PDF to. Nothing is saved until it is sent. */
-export async function preparePracticeUploadAction(): Promise<ActionResult<{ id: string; key: string; url: string }>> {
+/**
+ * A new practice id and a one-hour link to upload its PDF to. Nothing is saved until it is sent.
+ * A self exam's PDF already holds its id in the sheet's QR code, so the browser passes that id back.
+ */
+export async function preparePracticeUploadAction(wantedId?: string): Promise<ActionResult<{ id: string; key: string; url: string }>> {
   try {
     await requireTeacher();
-    const id = randomUUID();
+    let id: string = randomUUID();
+    if (wantedId !== undefined) {
+      if (!uuid.safeParse(wantedId).success) return fail("তথ্য ঠিক নেই।");
+      const { data: taken } = await createAdminClient().from("practice_sets").select("id").eq("id", wantedId.toLowerCase()).maybeSingle();
+      if (taken) return fail("এই সেলফ পরীক্ষা আগেই পাঠানো হয়েছে। নতুন করে বানান।");
+      id = wantedId.toLowerCase();
+    }
     const key = practiceKey(id, Date.now());
     const url = await generateR2UploadUrl(key, "application/pdf");
     return { success: true, data: { id, key, url } };
@@ -119,9 +129,19 @@ export async function sendPracticeSetAction(input: SendPracticeInput): Promise<A
     if ((batches ?? []).length !== v.batchIds.length) return fail("একটা ব্যাচ আর পাওয়া যাচ্ছে না। তালিকা নতুন করে খুলুন।");
 
     const opensAt = v.opensAt ? new Date(v.opensAt).toISOString() : new Date().toISOString();
+    const exam = v.kind === "SELF_EXAM";
     const { error } = await admin.from("practice_sets").insert({
       id: v.id,
-      kind: "READ",
+      kind: v.kind,
+      // the self-exam columns come with the self-exam SQL; a reading PDF works without them
+      ...(exam
+        ? {
+            marks_per_question: v.marksPerQuestion,
+            negative_marks: v.negativeMarks,
+            duration_minutes: v.durationMinutes,
+            max_attempts: v.maxAttempts,
+          }
+        : {}),
       title: v.title,
       sender_name: v.senderName || null,
       note: v.note || null,
@@ -140,6 +160,9 @@ export async function sendPracticeSetAction(input: SendPracticeInput): Promise<A
       created_by: profile.id,
     });
     if (isMissingTable(error)) throw new PracticeNotReady();
+    // PGRST204: a column PostgREST doesn't know (the self-exam SQL isn't run); 23514: the 100-question check
+    if (exam && (error?.code === "PGRST204" || error?.code === "42703"))
+      return fail("সেলফ পরীক্ষার SQL এখনো চালানো হয়নি। self-exam ফোল্ডারের SQL চালিয়ে আবার পাঠান।");
     if (error?.code === "23505") return fail("এই PDF আগেই পাঠানো হয়েছে।");
     if (error) return fail(`সেভ করা যায়নি: ${error.message}`);
 
@@ -167,9 +190,11 @@ export async function sendPracticeSetAction(input: SendPracticeInput): Promise<A
       const rows = profileIds.map((pid) => ({
         user_id: pid,
         type: "PRACTICE",
-        title: `নতুন প্র্যাকটিস PDF: ${v.title}`,
-        message: `${who}${count}টা প্রশ্নের একটা প্র্যাকটিস PDF দিয়েছেন${v.chapters ? `: ${v.chapters}` : ""}।`,
-        related_entity_type: "practice_sets",
+        title: exam ? `নতুন সেলফ পরীক্ষা: ${v.title}` : `নতুন প্র্যাকটিস PDF: ${v.title}`,
+        message: exam
+          ? `${who}${count}টা প্রশ্নের একটা সেলফ পরীক্ষা দিয়েছেন${v.chapters ? `: ${v.chapters}` : ""}। শিটে উত্তর দিয়ে অ্যাপে স্ক্যান করলেই নম্বর দেখবে।`
+          : `${who}${count}টা প্রশ্নের একটা প্র্যাকটিস PDF দিয়েছেন${v.chapters ? `: ${v.chapters}` : ""}।`,
+        related_entity_type: exam ? "self_exams" : "practice_sets",
         related_entity_id: v.id,
       }));
       for (let i = 0; i < rows.length; i += 500) {
@@ -181,7 +206,7 @@ export async function sendPracticeSetAction(input: SendPracticeInput): Promise<A
 
     await createAuditLog({
       actorProfileId: profile.id,
-      action: "PRACTICE_SET_SENT",
+      action: exam ? "SELF_EXAM_SENT" : "PRACTICE_SET_SENT",
       entityType: "practice_sets",
       entityId: v.id,
       newValue: { title: v.title, questions: v.questionIds.length, batches: v.batchIds, pages: v.pageCount, bytes: size },
@@ -237,6 +262,60 @@ export async function deletePracticeSetAction(id: string): Promise<ActionResult<
     });
     refresh();
     return { success: true, data: null };
+  } catch (err) {
+    return fail(errorMessage(err));
+  }
+}
+
+export interface SelfExamScoreRow {
+  studentId: string;
+  name: string;
+  code: string;
+  attempts: number;
+  best: number;
+  total: number;
+  lastAt: string;
+}
+
+/** A self exam's submitted sheets by student: how many times and the best score, best first. */
+export async function listSelfExamScoresAction(setId: string): Promise<ActionResult<{ rows: SelfExamScoreRow[] }>> {
+  try {
+    await requireTeacher();
+    if (!uuid.safeParse(setId).success) return fail("তথ্য ঠিক নেই।");
+    const admin = createAdminClient();
+    const { data, error } = await admin
+      .from("practice_attempts")
+      .select("student_id, score, total_marks, submitted_at, student:student_profiles ( student_code, profile:profiles ( full_name ) )")
+      .eq("practice_set_id", setId)
+      .order("submitted_at", { ascending: false })
+      .limit(5000);
+    if (isMissingTable(error)) return { success: true, data: { rows: [] } };
+    if (error) return fail(`নম্বর আনা যায়নি: ${error.message}`);
+    const by = new Map<string, SelfExamScoreRow>();
+    for (const a of (data ?? []) as any[]) {
+      const st = Array.isArray(a.student) ? a.student[0] : a.student;
+      const pr = Array.isArray(st?.profile) ? st.profile[0] : st?.profile;
+      const row = by.get(a.student_id);
+      const score = Number(a.score);
+      if (!row) {
+        by.set(a.student_id, {
+          studentId: a.student_id,
+          name: pr?.full_name ?? "",
+          code: st?.student_code ?? "",
+          attempts: 1,
+          best: score,
+          total: Number(a.total_marks),
+          lastAt: a.submitted_at,
+        });
+      } else {
+        row.attempts++;
+        if (score > row.best) {
+          row.best = score;
+          row.total = Number(a.total_marks);
+        }
+      }
+    }
+    return { success: true, data: { rows: Array.from(by.values()).sort((x, y) => y.best - x.best) } };
   } catch (err) {
     return fail(errorMessage(err));
   }

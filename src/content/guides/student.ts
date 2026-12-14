@@ -37,10 +37,44 @@ export const studentGuides = {
     ],
     autoOpen: false,
   },
+  selfExams: {
+    id: "s-self-exams",
+    title: "সেলফ পরীক্ষা",
+    summary: "স্যার যে সেলফ পরীক্ষা দিয়েছেন: নিজে পরীক্ষা দাও, অ্যাপে শিট স্ক্যান করো, সাথে সাথে নম্বর আর সঠিক উত্তর দেখো।",
+    steps: [
+      "**PDF নামাও** চাপো। প্রশ্নগুলো ফোনে পড়তে পারো, শুধু শেষ পাতার OMR শিট প্রিন্ট করলেই চলে।",
+      "ঘড়ি ধরে প্রশ্ন পড়ে শিটে বৃত্ত পুরো ভরাট করো। রোল লেখা লাগবে না।",
+      "OMR স্ক্যানার অ্যাপে **আমি ছাত্র** বেছে সাইটের ইমেইল আর পাসওয়ার্ড দিয়ে লগইন করো।",
+      "অ্যাপে শিটের QR কোড স্ক্যান করো, তারপর পুরো শিটের ছবি তোলো আর **জমা দাও** চাপো।",
+      "নম্বর আর প্রতিটা প্রশ্নের সঠিক উত্তর সাথে সাথে দেখবে। এখানে **ফলাফল** চাপলে প্রশ্ন আর ব্যাখ্যাসহ দেখবে।",
+    ],
+    mistakes: [
+      {
+        problem: "অ্যাপ বলছে শিট পড়া যায়নি।",
+        fix: "শিটের চার কোণার কালো চারকোনা যেন ছবিতে আসে, আলো ভালো থাকে, আর শিট ভাঁজ না থাকে।",
+      },
+    ],
+    autoOpen: false,
+  },
+  selfExamResult: {
+    id: "s-self-exam-result",
+    title: "সেলফ পরীক্ষার ফলাফল",
+    summary: "একবারের জমা: তোমার নম্বর, আর প্রতিটা প্রশ্নে তোমার উত্তর ও সঠিক উত্তর।",
+    steps: [
+      "উপরে নম্বর, কয়টা সঠিক, কয়টা ভুল আর কয়টা খালি।",
+      "নিচে প্রতিটা প্রশ্নে সবুজ মানে সঠিক, লাল মানে ভুল। একাধিক বৃত্ত ভরাট করলে ভুল ধরা হয়।",
+      "স্যার ব্যাখ্যা দিয়ে থাকলে প্রশ্নের নিচে দেখাবে। ভুলগুলো আবার পড়ে আরেকবার পরীক্ষা দিতে পারো।",
+    ],
+    before: { label: "সেলফ পরীক্ষা", href: "/student/self-exams" },
+    autoOpen: false,
+  },
 } satisfies Record<string, PageGuide>;
 
 export const studentRules: GuideRule[] = [
   { role: "STUDENT", path: "/student/results", guide: studentGuides.results },
   { role: "STUDENT", path: "/student/practice", guide: studentGuides.practice },
+  { role: "STUDENT", path: "/student/self-exams", guide: studentGuides.selfExams },
+  { role: "STUDENT", path: "/student/self-exams/*", guide: studentGuides.selfExams },
+  { role: "STUDENT", path: "/student/self-exams/*/attempts/*", guide: studentGuides.selfExamResult },
   { role: "STUDENT", path: "/student/batches/*/exams/*", guide: studentGuides.exam },
 ];

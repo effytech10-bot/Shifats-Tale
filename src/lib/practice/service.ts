@@ -8,7 +8,7 @@ import { isOpen, type AnswerPlace, type PracticeSetRow, type StudentPracticeRow 
 type Db = any;
 
 const SET_COLUMNS =
-  "id, title, sender_name, note, subject, class_name, chapters, question_count, answer_place, columns, page_count, pdf_bytes, opens_at, closes_at, created_at";
+  "id, kind, title, sender_name, note, subject, class_name, chapters, question_count, answer_place, columns, page_count, pdf_bytes, opens_at, closes_at, created_at";
 
 /** Postgres "no such table" (42P01) or PostgREST not knowing it yet (PGRST205): the SQL hasn't been run. */
 export const isMissingTable = (e: { code?: string } | null | undefined) => e?.code === "42P01" || e?.code === "PGRST205";
@@ -23,6 +23,7 @@ export class PracticeNotReady extends Error {
 function baseRow(r: any) {
   return {
     id: r.id as string,
+    kind: (r.kind ?? "READ") as "READ" | "SELF_EXAM",
     title: r.title as string,
     senderName: (r.sender_name ?? "") as string,
     note: (r.note ?? "") as string,
@@ -45,9 +46,14 @@ export async function listPracticeSetsForTeacher(db: Db, limit = 200): Promise<P
   if (error) throw new Error(`প্র্যাকটিসের তালিকা আনা যায়নি: ${error.message}`);
   const ids = (sets ?? []).map((s: any) => s.id);
   if (!ids.length) return [];
-  const [{ data: links }, { data: reads }] = await Promise.all([
+  const examIds = (sets ?? []).filter((s: any) => s.kind === "SELF_EXAM").map((s: any) => s.id);
+  const [{ data: links }, { data: reads }, { data: attempts }] = await Promise.all([
     db.from("practice_set_batches").select("practice_set_id, batch:batches ( id, name, code )").in("practice_set_id", ids),
     db.from("practice_set_reads").select("practice_set_id, student_id").in("practice_set_id", ids),
+    // the self-exam SQL may not be run yet: then there are simply no attempts
+    examIds.length
+      ? db.from("practice_attempts").select("practice_set_id, student_id").in("practice_set_id", examIds)
+      : Promise.resolve({ data: [] }),
   ]);
   const batchIds = Array.from(new Set((links ?? []).map((l: any) => (Array.isArray(l.batch) ? l.batch[0] : l.batch)?.id).filter(Boolean))) as string[];
   const { data: enrolls } = batchIds.length
@@ -67,7 +73,17 @@ export async function listPracticeSetsForTeacher(db: Db, limit = 200): Promise<P
     const students = new Set<string>();
     batches.forEach((b: { id: string }) => studentsOf.get(b.id)?.forEach((x) => students.add(x)));
     const readers = (reads ?? []).filter((r: any) => r.practice_set_id === s.id && students.has(r.student_id)).length;
-    return { ...baseRow(s), columns: Number(s.columns), createdAt: s.created_at, batches, students: students.size, readers };
+    const tries = (attempts ?? []).filter((a: any) => a.practice_set_id === s.id);
+    return {
+      ...baseRow(s),
+      columns: Number(s.columns),
+      createdAt: s.created_at,
+      batches,
+      students: students.size,
+      readers,
+      attempts: tries.length,
+      attemptStudents: new Set(tries.map((a: any) => a.student_id)).size,
+    };
   });
 }
 
@@ -105,7 +121,8 @@ export async function listPracticeSetsForStudent(db: Db, studentId: string, now:
  */
 export async function practiceForStudent(db: Db, setId: string, studentId: string, now: Date): Promise<{ key: string; title: string } | null> {
   const { data: set } = await db.from("practice_sets").select("id, title, pdf_key, opens_at, closes_at, kind").eq("id", setId).maybeSingle();
-  if (!set || set.kind !== "READ" || !isOpen({ opensAt: set.opens_at, closesAt: set.closes_at }, now)) return null;
+  // a self exam's PDF downloads the same way; its marks come from the app
+  if (!set || !["READ", "SELF_EXAM"].includes(set.kind) || !isOpen({ opensAt: set.opens_at, closesAt: set.closes_at }, now)) return null;
   const { data: links } = await db.from("practice_set_batches").select("batch_id").eq("practice_set_id", setId);
   const batchIds = (links ?? []).map((l: any) => l.batch_id);
   if (!batchIds.length) return null;

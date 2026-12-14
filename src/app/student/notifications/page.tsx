@@ -199,6 +199,7 @@ export default function StudentNotificationsPage() {
     if (type === "exams") return `/student/exams`;
     if (type === "exam_result") return `/student/results`;
     if (type === "practice_sets") return "/student/practice";
+    if (type === "self_exams") return `/student/self-exams/${entityId}`;
     return null;
   };
 

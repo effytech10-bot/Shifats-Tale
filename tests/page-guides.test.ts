@@ -49,6 +49,9 @@ describe("page guides: matching", () => {
     assert.equal(guideFor("TEACHER", qs, "exams")?.id, "t-papers");
     assert.equal(guideFor("TEACHER", qs, "practice")?.id, "t-practice");
     assert.equal(guideFor("STUDENT", "/student/practice")?.id, "s-practice");
+    assert.equal(guideFor("STUDENT", "/student/self-exams")?.id, "s-self-exams");
+    assert.equal(guideFor("STUDENT", "/student/self-exams/x1")?.id, "s-self-exams");
+    assert.equal(guideFor("STUDENT", "/student/self-exams/x1/attempts/a1")?.id, "s-self-exam-result");
     assert.equal(guideFor("TEACHER", "/teacher/exams/new")?.id, "t-exam-new");
     assert.equal(guideFor("TEACHER", "/teacher/exams/e1")?.id, "t-exam-results");
     assert.equal(guideFor("TEACHER", "/teacher/exams/e1/omr")?.id, "t-exam-omr");

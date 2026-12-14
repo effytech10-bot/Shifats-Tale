@@ -3,6 +3,7 @@
  * download it. Plain data and zod only, shared by the server actions, the screens and the tests.
  */
 import { z } from "zod";
+import { MAX_ATTEMPTS_LIMIT, MAX_SELF_EXAM_QUESTIONS, PRACTICE_KINDS, type PracticeKind } from "./self-exam";
 
 /** The most questions one practice PDF may hold (a whole chapter). */
 export const MAX_PRACTICE_QUESTIONS = 1000;
@@ -64,8 +65,22 @@ export const sendPracticeSchema = z
     opensAt: isoDate.nullable().default(null),
     closesAt: isoDate.nullable().default(null),
     notify: z.boolean().default(true),
+    // READ: a PDF to read · SELF_EXAM: questions plus an OMR sheet the student scans for marks
+    kind: z.enum(PRACTICE_KINDS).default("READ"),
+    marksPerQuestion: z.number().positive("প্রতি প্রশ্নের নম্বর শূন্যের বেশি হতে হবে।").max(100).default(1),
+    negativeMarks: z.number().min(0).max(100).default(0),
+    durationMinutes: z.number().int().min(1).max(600).nullable().default(null),
+    maxAttempts: z.number().int().min(1).max(MAX_ATTEMPTS_LIMIT).nullable().default(null),
   })
   .refine((v) => isPracticeKeyFor(v.id, v.key), { message: "PDF এর তথ্য ঠিক নেই।", path: ["key"] })
+  .refine((v) => v.kind !== "SELF_EXAM" || v.questionIds.length <= MAX_SELF_EXAM_QUESTIONS, {
+    message: `সেলফ পরীক্ষায় সর্বোচ্চ ${MAX_SELF_EXAM_QUESTIONS}টা প্রশ্ন (একটা OMR শিটে যত ধরে)।`,
+    path: ["questionIds"],
+  })
+  .refine((v) => v.kind !== "SELF_EXAM" || v.answerPlace === "NONE", {
+    message: "সেলফ পরীক্ষার PDF এ উত্তর থাকে না; জমা দিলে উত্তর দেখায়।",
+    path: ["answerPlace"],
+  })
   .refine((v) => new Set(v.questionIds).size === v.questionIds.length, { message: "একই প্রশ্ন দুবার আছে।", path: ["questionIds"] })
   .refine((v) => !v.closesAt || Date.parse(v.closesAt) > (v.opensAt ? Date.parse(v.opensAt) : Date.now()), {
     message: "শেষ তারিখ শুরুর পরে হতে হবে।",
@@ -100,6 +115,10 @@ export function bnSize(bytes: number): string {
 /** A sent practice PDF as the teacher's list shows it. */
 export interface PracticeSetRow {
   id: string;
+  kind: PracticeKind;
+  /** self exams only: sheets submitted and by how many students */
+  attempts: number;
+  attemptStudents: number;
   title: string;
   senderName: string;
   note: string;

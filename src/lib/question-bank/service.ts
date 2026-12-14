@@ -262,14 +262,8 @@ export async function addManualQuestion(db: Db, input: ManualQuestionInput, prof
 // Finding questions
 // ---------------------------------------------------------------------------
 
-export async function listQuestions(
-  db: Db,
-  filterInput: unknown
-): Promise<{ cards: BankCard[]; hasMore: boolean; page: number }> {
-  const parsed = filterSchema.safeParse(filterInput ?? {});
-  if (!parsed.success) throw new BankError(firstIssue(parsed.error));
-  const f = parsed.data;
-
+/** The bank's questions matching a filter, newest paper first and in printed order inside a paper. */
+function filteredQuestions(db: Db, f: z.output<typeof filterSchema>) {
   let q = db.from("qb_questions").select(QUESTION_COLUMNS);
   if (f.classId) q = q.eq("class_id", f.classId);
   if (f.subjectId) q = q.eq("subject_id", f.subjectId);
@@ -282,14 +276,23 @@ export async function listQuestions(
   if (f.tag) q = q.contains("tags", [f.tag]);
   if (f.uploadId) q = q.eq("upload_id", f.uploadId);
   if (f.search) q = q.ilike("question_text", likePattern(f.search));
-  // Newest paper first; inside a paper, in the order it was printed.
-  q = q
+  return q
     .order("created_at", { ascending: false })
     .order("upload_id", { ascending: true })
     .order("source_no", { ascending: true })
     .order("stimulus_order", { ascending: true })
-    .order("id", { ascending: true })
-    .range(f.page * PAGE_SIZE, f.page * PAGE_SIZE + PAGE_SIZE);
+    .order("id", { ascending: true });
+}
+
+export async function listQuestions(
+  db: Db,
+  filterInput: unknown
+): Promise<{ cards: BankCard[]; hasMore: boolean; page: number }> {
+  const parsed = filterSchema.safeParse(filterInput ?? {});
+  if (!parsed.success) throw new BankError(firstIssue(parsed.error));
+  const f = parsed.data;
+
+  const q = filteredQuestions(db, f).range(f.page * PAGE_SIZE, f.page * PAGE_SIZE + PAGE_SIZE);
 
   const { data, error } = await q;
   if (error) dbFail("প্রশ্ন আনা যায়নি", error);
@@ -312,6 +315,30 @@ async function cardsFor(db: Db, questions: BankQuestion[]): Promise<BankCard[]> 
   );
   const names = new Map<string, string>((ups.data ?? []).map((u: any) => [u.id, u.source_name]));
   return groupIntoCards(questions, stimuli, names);
+}
+
+/** The most questions "select everything the filter shows" brings back at once. */
+export const MAX_SELECT_ALL = 1000;
+
+/**
+ * Every multiple-choice question matching the filter (its page is ignored), up to MAX_SELECT_ALL,
+ * on cards. `capped` says there were more than that. For picking a whole chapter for a practice PDF.
+ */
+export async function listAllMatching(db: Db, filterInput: unknown): Promise<{ cards: BankCard[]; capped: boolean; total: number }> {
+  const parsed = filterSchema.safeParse(filterInput ?? {});
+  if (!parsed.success) throw new BankError(firstIssue(parsed.error));
+  const f = { ...parsed.data, qtype: "MCQ" as const, page: 0 };
+  const rows: any[] = [];
+  const STEP = 500;
+  for (let from = 0; from <= MAX_SELECT_ALL; from += STEP) {
+    const { data, error } = await filteredQuestions(db, f).range(from, from + STEP - 1);
+    if (error) dbFail("প্রশ্ন আনা যায়নি", error);
+    rows.push(...(data ?? []));
+    if ((data ?? []).length < STEP) break;
+  }
+  const capped = rows.length > MAX_SELECT_ALL;
+  const questions = rows.slice(0, MAX_SELECT_ALL).map(questionFromRow);
+  return { cards: await cardsFor(db, questions), capped, total: questions.length };
 }
 
 // ---------------------------------------------------------------------------

@@ -15,6 +15,8 @@ import {
   FolderTree,
   Download,
   RotateCcw,
+  Send,
+  ListChecks,
 } from "lucide-react";
 import { QuestionCard } from "./bank/QuestionCard";
 import { QuestionEditor } from "./bank/QuestionEditor";
@@ -29,7 +31,8 @@ import { cardsToItems } from "../lib/cloud";
 import { listItems } from "../lib/store";
 import { toBn } from "../lib/layout";
 import type { BankItem } from "../lib/types";
-import { bulkUpdateQuestionsAction, deleteQuestionsAction, listQuestionsAction, listUploadsAction } from "@/app/actions/question-bank";
+import { bulkUpdateQuestionsAction, deleteQuestionsAction, listAllMatchingAction, listQuestionsAction, listUploadsAction } from "@/app/actions/question-bank";
+import { MAX_PRACTICE_QUESTIONS } from "@/lib/practice/model";
 import {
   DIFFICULTIES,
   DIFFICULTY_LABEL,
@@ -53,6 +56,8 @@ interface Props {
   taxonomy: Taxonomy | null;
   reloadTaxonomy: () => Promise<unknown>;
   onUse: (items: BankItem[]) => void;
+  /** send the chosen questions to students as a practice PDF */
+  onPractice?: (items: BankItem[]) => void;
   onUpload: () => void;
 }
 
@@ -93,7 +98,7 @@ export function mergeCards(prev: BankCard[], next: BankCard[]): BankCard[] {
   return out;
 }
 
-export function BankView({ refreshKey, taxonomy, reloadTaxonomy, onUse, onUpload }: Props) {
+export function BankView({ refreshKey, taxonomy, reloadTaxonomy, onUse, onPractice, onUpload }: Props) {
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [searchText, setSearchText] = useState("");
   const [cards, setCards] = useState<BankCard[] | null>(null);
@@ -209,6 +214,40 @@ export function BankView({ refreshKey, taxonomy, reloadTaxonomy, onUse, onUpload
     const noAnswer = items.flatMap((i) => i.questions).filter((q) => !q.answer).length;
     if (noAnswer) toast(`${toBn(noAnswer)}টা প্রশ্নের উত্তর দেওয়া নেই, উত্তরপত্রে ফাঁকা থাকবে।`, { icon: "⚠️", duration: 6000 });
     onUse(items);
+  };
+
+  const sendToStudents = () => {
+    if (!onPractice) return;
+    const { items, skipped } = cardsToItems(selCards, taxonomy);
+    if (!items.length) {
+      toast.error("বাছাই করা প্রশ্নের কোনোটা PDF এ বসানো যায় না। এখন শুধু ছবিসহ MCQ বসে।");
+      return;
+    }
+    const count = items.reduce((t, it) => t + it.questions.length, 0);
+    if (count > MAX_PRACTICE_QUESTIONS) {
+      toast.error(`একটা প্র্যাকটিস PDF এ সর্বোচ্চ ${toBn(MAX_PRACTICE_QUESTIONS)}টা প্রশ্ন যায়। এখন ${toBn(count)}টা বাছাই করা, কিছু বাদ দিন বা অধ্যায় ধরে ভাগ করুন।`, { duration: 7000 });
+      return;
+    }
+    if (skipped) toast(`${toBn(skipped)}টা প্রশ্ন বাদ গেল: সৃজনশীল আর ছবি ছাড়া প্রশ্ন এখনো PDF এ বসে না।`, { icon: "ℹ️", duration: 6000 });
+    onPractice(items);
+  };
+
+  // every MCQ the filter finds, not only the loaded page (a whole chapter for a practice PDF)
+  const [pickingAll, setPickingAll] = useState(false);
+  const selectAllMatching = async () => {
+    setPickingAll(true);
+    const res = await listAllMatchingAction(query(0));
+    setPickingAll(false);
+    if (!res.success) {
+      toast.error(res.message);
+      return;
+    }
+    toggle(res.data.cards, true);
+    toast.success(
+      `${toBn(res.data.total)}টা MCQ বাছাই হলো।` +
+        (res.data.capped ? ` আরও আছে, একবারে ${toBn(MAX_PRACTICE_QUESTIONS)}টার বেশি নেওয়া যায় না। অধ্যায় বা টপিক ধরে ছোট করুন।` : ""),
+      { duration: 6000 }
+    );
   };
 
   const runBulk = async (patch: BulkPatch, done: string) => {
@@ -390,6 +429,11 @@ export function BankView({ refreshKey, taxonomy, reloadTaxonomy, onUse, onUpload
             <Chip on={allShownSelected} onClick={() => toggle(shown, !allShownSelected)} className="ml-auto">
               {allShownSelected ? "দেখানোগুলো বাদ দাও" : "দেখানো সব বাছাই"}
             </Chip>
+            {hasMore && filtered && (
+              <Btn icon={ListChecks} busy={pickingAll} onClick={() => void selectAllMatching()}>
+                {filters.place.chapterId && !filters.place.topicId ? "পুরো অধ্যায়ের সব MCQ বাছাই" : "ফিল্টারের সব MCQ বাছাই"}
+              </Btn>
+            )}
           </div>
           <div className="grid gap-3 md:grid-cols-2">
             {cards.map((c) => (
@@ -412,7 +456,12 @@ export function BankView({ refreshKey, taxonomy, reloadTaxonomy, onUse, onUpload
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-[15px] font-semibold text-text">{toBn(selIds.length)}টা প্রশ্ন বাছাই</p>
             <IconBtn icon={X} label="বাছাই মুছে দাও" onClick={() => setSel(new Map())} />
-            <Btn variant="primary" icon={Shuffle} disabled={bulkOff} onClick={pickForPaper} className="ml-auto">
+            {onPractice && (
+              <Btn icon={Send} disabled={bulkOff} onClick={sendToStudents} className="ml-auto">
+                ছাত্রদের পাঠাও
+              </Btn>
+            )}
+            <Btn variant="primary" icon={Shuffle} disabled={bulkOff} onClick={pickForPaper} className={onPractice ? undefined : "ml-auto"}>
               সেট বানাও
             </Btn>
           </div>

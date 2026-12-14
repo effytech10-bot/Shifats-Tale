@@ -19,6 +19,7 @@ import {
   BookOpenCheck,
   ClipboardList,
   CalendarDays,
+  FileStack,
 } from "lucide-react";
 
 interface StudentNavBatch {
@@ -103,6 +104,7 @@ export function StudentSidebar({ className, onLinkClick, activeBatches = [] }: S
 
   navItems.push(
     { label: "Exams & Results", href: "/student/exams", icon: GraduationCap },
+    { label: "Practice", href: "/student/practice", icon: FileStack },
     { label: "Payments", href: "/student/payments", icon: CreditCard },
     { label: "Notifications", href: "/student/notifications", icon: Bell },
     { label: "Profile", href: "/student/profile", icon: User },

@@ -180,6 +180,7 @@ export function cardsToItems(cards: BankCard[], t: Taxonomy | null): { items: Ba
         parts: q.parts,
         answer: (q.answer !== null ? ANSWER_LETTERS[q.answer] : "") as Answer,
         sourceNo: q.sourceNo ?? i + 1,
+        explanation: q.explanation || undefined,
       })),
       source: c.sourceName,
       subject: names.subject,

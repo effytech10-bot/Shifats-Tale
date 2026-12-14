@@ -198,6 +198,7 @@ export default function StudentNotificationsPage() {
     if (type === "batch_contents") return `/student/exams`; // redirect to generic batch exams/materials
     if (type === "exams") return `/student/exams`;
     if (type === "exam_result") return `/student/results`;
+    if (type === "practice_sets") return "/student/practice";
     return null;
   };
 

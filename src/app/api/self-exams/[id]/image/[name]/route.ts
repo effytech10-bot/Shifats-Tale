@@ -8,8 +8,9 @@ import { uuid } from "@/lib/practice/model";
 import { imageKeysOf, questionViews, selfExamForStudent } from "@/lib/practice/self-exam-service";
 
 /**
- * A question image of a self exam, for its result page. A student may load only the images of a self
- * exam sent to their batch, and only once they have submitted a sheet for it; a teacher may load any.
+ * A question image of a self exam, for answering on the site and for its result page. A student may
+ * load only the images of a self exam sent to their batch: while it is open (the same pictures are in
+ * its PDF), or once they have submitted a sheet for it; a teacher may load any.
  */
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string; name: string }> }) {
   const { id, name } = await params;
@@ -40,9 +41,11 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     }
     const exam = await selfExamForStudent(admin, id.toLowerCase(), studentId, new Date());
     if (!exam) return NextResponse.json({ error: "Not found" }, { status: 404, headers: noStore });
-    // the answers stay hidden until the student has tried: no submit, no pictures with explanations
-    const { data: tried } = await admin.from("practice_attempts").select("id").eq("practice_set_id", exam.id).eq("student_id", studentId).limit(1);
-    if (!tried?.length) return NextResponse.json({ error: "Not found" }, { status: 404, headers: noStore });
+    // question pictures hold no answers (the PDF prints them); after it closes, only for those who tried
+    if (!exam.open) {
+      const { data: tried } = await admin.from("practice_attempts").select("id").eq("practice_set_id", exam.id).eq("student_id", studentId).limit(1);
+      if (!tried?.length) return NextResponse.json({ error: "Not found" }, { status: 404, headers: noStore });
+    }
     questionIds = exam.questionIds;
   }
   if (!questionIds.length) return NextResponse.json({ error: "Not found" }, { status: 404, headers: noStore });

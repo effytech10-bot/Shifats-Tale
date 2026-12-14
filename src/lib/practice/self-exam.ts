@@ -144,3 +144,70 @@ export function answerLabel(v: number): string {
   if (v === MULTIPLE) return "একাধিক";
   return OPTION_BN[v] ?? "?";
 }
+
+// ---------------------------------------------------------------- answering on the site (tap)
+
+/** Why a student can't start answering a self exam on the site now, or null when they can. */
+export function tapBlockedReason(exam: { open: boolean; maxAttempts: number | null }, attemptsUsed: number): string | null {
+  if (!exam.open) return "এই সেলফ পরীক্ষার সময় শেষ, এখন আর জমা নেয় না।";
+  if (exam.maxAttempts != null && attemptsUsed >= exam.maxAttempts) {
+    return `এই পরীক্ষা সর্বোচ্চ ${bnNumber(exam.maxAttempts)} বার দেওয়া যায়, সব বার দেওয়া হয়ে গেছে।`;
+  }
+  return null;
+}
+
+/** Tapping an option chooses it; tapping the chosen one again clears the answer. */
+export function toggleAnswer(answers: number[], index: number, option: number): number[] {
+  if (index < 0 || index >= answers.length || option < 0 || option > 3) return answers;
+  const next = answers.slice();
+  next[index] = next[index] === option ? BLANK : option;
+  return next;
+}
+
+/** Question numbers (from 1) left without an answer. */
+export function unansweredNumbers(answers: number[]): number[] {
+  const out: number[] = [];
+  answers.forEach((a, i) => {
+    if (a < 0 || a > 3) out.push(i + 1);
+  });
+  return out;
+}
+
+/** Seconds left of the suggested time (below zero once it is over), or null when there is no time. */
+export function secondsLeft(startedAt: number, durationMinutes: number | null, now: number): number | null {
+  if (!durationMinutes || durationMinutes <= 0) return null;
+  return Math.ceil((startedAt + durationMinutes * 60_000 - now) / 1000);
+}
+
+/** "১২:০৫" for 725 seconds; "১:০২:০৫" past an hour. */
+export function bnClock(totalSeconds: number): string {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  const two = (n: number) => bnNumber(n).padStart(2, "০");
+  return h > 0 ? `${bnNumber(h)}:${two(m)}:${two(sec)}` : `${bnNumber(m)}:${two(sec)}`;
+}
+
+/** What the browser keeps while a student answers, so a reload or a closed tab loses nothing. */
+export interface TapDraft {
+  clientId: string;
+  answers: number[];
+  startedAt: number;
+}
+
+/** A saved draft if it still fits this exam, else null. */
+export function readTapDraft(raw: string | null, questionCount: number): TapDraft | null {
+  if (!raw) return null;
+  try {
+    const d = JSON.parse(raw);
+    if (!d || typeof d !== "object") return null;
+    if (typeof d.clientId !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(d.clientId)) return null;
+    if (!Array.isArray(d.answers) || d.answers.length !== questionCount) return null;
+    if (!d.answers.every((a: unknown) => Number.isInteger(a) && (a as number) >= BLANK && (a as number) <= 3)) return null;
+    if (typeof d.startedAt !== "number" || !Number.isFinite(d.startedAt)) return null;
+    return { clientId: d.clientId, answers: d.answers, startedAt: d.startedAt };
+  } catch {
+    return null;
+  }
+}

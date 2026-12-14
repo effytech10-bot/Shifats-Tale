@@ -1,7 +1,9 @@
 "use client";
 /** Builds shuffled question sets as A4 page images (200 dpi) on a canvas. */
 import { OPTIONS, type Answer, type BankItem, type ExamConfig, type GeneratedSet, type Part } from "./types";
-import { ROW_TOL, type Rect } from "./options";
+import type { Rect } from "./options";
+import { inkOf, optionChoices, trimmed, type Arranged, type Ink } from "./option-arrange";
+import { commonScale, countPages, flowColumns, type FlowOptions } from "./flow";
 import { SCAN_BOTTOM, SCAN_SIDE, SCAN_TOP, drawMarkers, drawRollBoxes, toPaperLayout, type ScanCapture } from "./scan";
 
 export const PAGE_W = 1654; // A4 @ 200 dpi
@@ -73,104 +75,71 @@ export function numberList(nums: number[]): string {
 
 export const DEFAULT_STIMULUS_TEXT = "নিচের তথ্যের আলোকে {q} নং প্রশ্নের উত্তর দাও:";
 
-/**
- * Move the option texts of a question part: option perm[j] is shown at position j (markers ক খ গ ঘ keep
- * their reading order). Rows are laid out again, so a long option never runs over the next marker.
- */
-async function shufflePart(part: Part, perm: number[]): Promise<{ part: Part; marks: Rect[] }> {
-  const o = part.opts!;
+/** Where print is in a cut image, measured once per image. */
+const inkCache = new WeakMap<Part, Promise<Ink>>();
+function inkFor(part: Part): Promise<Ink> {
+  let p = inkCache.get(part);
+  if (!p) {
+    p = loadImg(part.src).then((im) => {
+      const c = document.createElement("canvas");
+      c.width = part.w;
+      c.height = part.h;
+      const ctx = c.getContext("2d", { willReadFrequently: true })!;
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, part.w, part.h);
+      ctx.drawImage(im, 0, 0, part.w, part.h);
+      // the red channel of a gray picture is its gray level
+      return inkOf(ctx.getImageData(0, 0, part.w, part.h).data, part.w, part.h, part.opts, 4);
+    });
+    inkCache.set(part, p);
+  }
+  return p;
+}
+
+/** A question image with its options re-laid as `a` says. */
+async function drawArranged(part: Part, a: Arranged): Promise<CanvasImageSource> {
   const im = await loadImg(part.src);
-  const M4 = o.markers;
-  const cyOf = (r: number[]) => (r[1] + r[3]) / 2;
-  // rows / columns of the 4 positions (reading order)
-  const rowOf: number[] = [];
-  const colOf: number[] = [];
-  let row = 0;
-  let col = 0;
-  M4.forEach((m, j) => {
-    if (j > 0) {
-      const h = m[3] - m[1];
-      if (Math.abs(cyOf(m) - cyOf(M4[j - 1])) < ROW_TOL * h) col++;
-      else {
-        row++;
-        col = 0;
-      }
-    }
-    rowOf.push(row);
-    colOf.push(col);
-  });
-  const nCols = Math.max(...colOf) + 1;
-  const mw = Math.max(...M4.map((m) => m[2] - m[0]));
-  const gap = Math.round(mw * 0.9);
-  const off = (j: number) => o.slots[j][0] - M4[j][0]; // marker left -> text start
-  const cw = (src: number) => o.content[src][2] - o.content[src][0];
-  const colX: number[] = [];
-  for (let k = 0; k < nCols; k++) {
-    const at = [0, 1, 2, 3].filter((j) => colOf[j] === k);
-    let x = Math.min(...at.map((j) => M4[j][0]));
-    if (k > 0) {
-      x = Math.max(...at.map((j) => M4[j][0]));
-      for (const j of [0, 1, 2, 3].filter((jj) => colOf[jj] === k - 1)) x = Math.max(x, colX[k - 1] + off(j) + cw(perm[j]) + gap);
-    }
-    colX.push(Math.round(x));
-  }
-  // rows are stacked again from the top of the option block, each as tall as the options it now holds
-  // (a tall fraction moved into a short row would otherwise run into the next row)
-  const all = [0, 1, 2, 3];
-  const blockTop = Math.min(...all.map((j) => Math.min(M4[j][1], o.content[j][1])));
-  const blockBot = Math.max(...all.map((j) => Math.max(M4[j][3], o.content[j][3])));
-  const mhs = M4.map((m) => m[3] - m[1]);
-  const rowGap = Math.max(4, Math.round(0.25 * Math.max(...mhs)));
-  const centers: number[] = [];
-  let cur = blockTop;
-  for (let r = 0; r <= row; r++) {
-    const js = all.filter((j) => rowOf[j] === r);
-    const above = Math.max(...js.map((j) => Math.max(mhs[j] / 2, cyOf(M4[perm[j]]) - o.content[perm[j]][1])));
-    const below = Math.max(...js.map((j) => Math.max(mhs[j] / 2, o.content[perm[j]][3] - cyOf(M4[perm[j]]))));
-    centers.push(Math.round(cur + above));
-    cur = Math.round(cur + above + below + rowGap);
-  }
-  const newBot = cur - rowGap;
-  const delta = newBot - blockBot;
-  const place = perm.map((src, j) => {
-    const cs = o.content[src];
-    const cy = centers[rowOf[j]];
-    return { cs, mx: colX[colOf[j]], my: Math.round(cy - mhs[j] / 2), x: colX[colOf[j]] + off(j) + (cs[0] - o.slots[src][0]), y: Math.round(cy - (cyOf(M4[src]) - cs[1])) };
-  });
-  const needW = Math.max(part.w, ...place.map((p) => Math.ceil(p.x + (p.cs[2] - p.cs[0]) + 4)));
-  const needH = Math.max(1, part.h + delta);
   const c = document.createElement("canvas");
-  c.width = needW;
-  c.height = needH;
+  c.width = a.w;
+  c.height = a.h;
   const ctx = c.getContext("2d")!;
   ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, needW, needH);
-  // above the options: as it was; left of the markers inside the block: as it was; below: moved by the change in height
-  ctx.drawImage(im, 0, 0, part.w, blockTop, 0, 0, part.w, blockTop);
-  const left = Math.min(...M4.map((m) => m[0]));
-  if (left > 0) ctx.drawImage(im, 0, blockTop, left, blockBot - blockTop, 0, blockTop, left, blockBot - blockTop);
-  if (part.h > blockBot) ctx.drawImage(im, 0, blockBot, part.w, part.h - blockBot, 0, blockBot + delta, part.w, part.h - blockBot);
-  M4.forEach((m, j) => ctx.drawImage(im, m[0], m[1], m[2] - m[0], m[3] - m[1], place[j].mx, place[j].my, m[2] - m[0], m[3] - m[1]));
-  for (const p of place) {
-    const [x0, y0, x1, y1] = p.cs;
-    ctx.drawImage(im, x0, y0, x1 - x0, y1 - y0, p.x, p.y, x1 - x0, y1 - y0);
+  ctx.fillRect(0, 0, a.w, a.h);
+  if (a.same) {
+    ctx.drawImage(im, 0, 0, a.w, a.h, 0, 0, a.w, a.h);
+    return c;
   }
-  // marker j (label ক খ গ ঘ in reading order) now sits at place[j]
-  const marks = M4.map((m, j) => [place[j].mx, place[j].my, place[j].mx + (m[2] - m[0]), place[j].my + (m[3] - m[1])] as Rect);
-  return { part: { ...part, src: c.toDataURL("image/png"), w: needW, h: needH, opts: null }, marks };
+  const sw = Math.min(part.w, a.w);
+  // above the options: as it was; left of the markers inside the block: as it was; below: moved by the change in height
+  if (a.blockTop > 0) ctx.drawImage(im, 0, 0, sw, a.blockTop, 0, 0, sw, a.blockTop);
+  const blockH = Math.min(a.blockBot, a.blockBot + a.delta) - a.blockTop;
+  if (a.left > 0 && blockH > 0) ctx.drawImage(im, 0, a.blockTop, a.left, blockH, 0, a.blockTop, a.left, blockH);
+  const belowH = Math.min(part.h - a.blockBot, a.h - (a.blockBot + a.delta));
+  if (belowH > 0) ctx.drawImage(im, 0, a.blockBot, sw, belowH, 0, a.blockBot + a.delta, sw, belowH);
+  for (const m of [...a.markers, ...a.texts]) {
+    const [x0, y0, x1, y1] = m.from;
+    ctx.drawImage(im, x0, y0, x1 - x0, y1 - y0, m.x, m.y, x1 - x0, y1 - y0);
+  }
+  return c;
 }
 
 interface Piece {
   part?: Part;
   text?: string; // our own stimulus instruction line
   number?: number; // printed number for a question's first part
-  /** this part holds question `q`'s ক খ গ ঘ markers at these rects (part px) */
-  marks?: { q: number; rects: Rect[] };
+  /** this part holds the ক খ গ ঘ markers of question `q` (0-based); `choices` = ways to print its options */
+  q?: number;
+  choices?: Arranged[];
+  /** a part without options: its size with the blank paper around the print dropped */
+  plain?: { w: number; h: number };
   /** a row of our own ক খ গ ঘ bubbles for question `own` (its markers were not found on the scan) */
   own?: number;
 }
 
+/** The sizes a part can be printed at (one for a plain part, one for each way of laying its options). */
+const dimsOf = (pc: Piece): { w: number; h: number }[] => pc.choices ?? (pc.plain ? [pc.plain] : [{ w: pc.part!.w, h: pc.part!.h }]);
 const MX = 46; // page side margin
+
 const TOP0 = 34;
 
 function wrapText(text: string, width: number, fontPx: number): string[] {
@@ -326,14 +295,19 @@ function footer(ctx: CanvasRenderingContext2D, code: string, pageNo: number, tot
   ctx.fillText(`সেট ${code} · পৃষ্ঠা ${toBn(pageNo)}/${toBn(total)}`, PAGE_W / 2, PAGE_H - 18);
 }
 
-/** Lay out one set. Returns page images and the printed answer key. */
+/**
+ * Lay out one set. Returns page images and the printed answer key.
+ *
+ * Every question gets the same text size where it can (the size most questions reach), and its
+ * options are printed as on the source sheet or 4, 2 or 1 per row, whichever keeps that size and
+ * takes the least height. With "fit on one page" the size is the largest at which everything fits.
+ * Columns are filled top to bottom; the last page is balanced and left-over room is shared out.
+ */
 export async function buildSet(items: BankItem[], cfg: ExamConfig, code: string, optionSeed: number | null = null): Promise<GeneratedSet> {
   await ensureFont();
-  let cols: number = cfg.columns;
+  const cols = Math.min(3, Math.max(1, cfg.columns || 2));
   const gap = 26;
-  const colWOf = (n: number) => (PAGE_W - 2 * MX - (n - 1) * gap) / n;
-  let colW = colWOf(cols);
-  let lastTs = 1;
+  const colW = (PAGE_W - 2 * MX - (cols - 1) * gap) / cols;
   const bottom = cfg.scannable ? SCAN_BOTTOM : PAGE_H - 44;
   const rnd = optionSeed != null ? mulberry32(optionSeed) : null;
   const pieces: Piece[][] = [];
@@ -345,45 +319,49 @@ export async function buildSet(items: BankItem[], cfg: ExamConfig, code: string,
       const nums = it.questions.map((_, i) => qn + 1 + i);
       unit.push({ text: (cfg.stimulusText || DEFAULT_STIMULUS_TEXT).replace("{q}", numberList(nums)) });
     }
-    it.stimulus.forEach((p) => unit.push({ part: p }));
+    for (const p of it.stimulus) unit.push({ part: p, plain: trimmed(p, await inkFor(p)) });
     for (const q of it.questions) {
       qn++;
-      let parts = q.parts;
+      const parts = q.parts;
       let answer = q.answer;
       const oi = parts.findIndex((p) => p.opts);
-      let marks: Rect[] | null = oi >= 0 ? parts[oi].opts!.markers.map((m) => [...m] as Rect) : null;
+      // perm[j] = option (as printed) shown at position j
+      const perm = [0, 1, 2, 3];
       if (rnd && cfg.shuffleOptions && oi >= 0) {
-        // Fisher-Yates on [0..3]; perm[j] = original option shown at position j
-        const perm = [0, 1, 2, 3];
         for (let i = 3; i > 0; i--) {
           const j = Math.floor(rnd() * (i + 1));
           [perm[i], perm[j]] = [perm[j], perm[i]];
         }
-        parts = [...parts];
-        const sh = await shufflePart(parts[oi], perm);
-        parts[oi] = sh.part;
-        marks = sh.marks;
         const a = OPTIONS.indexOf(q.answer as (typeof OPTIONS)[number]);
         answer = a >= 0 ? OPTIONS[perm.indexOf(a)] : "";
       }
       answers.push(answer);
       const qi = qn - 1;
-      parts.forEach((p, i) =>
-        unit.push({ part: p, number: i === 0 ? qn : undefined, marks: marks && i === oi ? { q: qi, rects: marks } : undefined }),
-      );
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        const ink = await inkFor(p);
+        const pc: Piece = { part: p, number: i === 0 ? qn : undefined };
+        if (i === oi) {
+          pc.q = qi;
+          pc.choices = optionChoices({ w: p.w, h: p.h, opts: p.opts! }, perm, ink);
+        } else pc.plain = trimmed(p, ink);
+        unit.push(pc);
+      }
       // a scannable paper needs bubbles for every question: our own row when the scan's were not found
-      if (cfg.scannable && !marks) unit.push({ own: qi });
+      if (cfg.scannable && oi < 0) unit.push({ own: qi });
     }
     pieces.push(unit);
   }
 
-  type Placed = { piece: Piece; x: number; y: number; w: number; h: number; numSize: number; numBase: number; lines?: string[]; fontPx?: number; bubble?: number };
+  type Measured = { k: number; h: number; choice: number; lines?: string[]; fontPx?: number; bubble?: number };
   const probe = document.createElement("canvas").getContext("2d")!;
   const gutterOf = (ts: number) => {
     probe.font = `bold ${Math.round(27 * ts)}px ${FONT}`;
     return Math.ceil(probe.measureText(`${toBn(Math.max(qn, 10))}.`).width) + Math.round(8 * ts);
   };
-  const plan = (size: number) => {
+  const isQ = (pc: Piece) => !!pc.part && (pc.number != null || pc.part.numberW > 0);
+  /** sizes of every piece at text size `size`, and the gaps and number size that go with it */
+  const measureAll = (size: number) => {
     // wide scans are shrunk to the column width, so the scanned text is smaller than `size` says;
     // our own numbers and instruction lines follow the size the scanned text actually gets
     const ks: number[] = [];
@@ -391,15 +369,16 @@ export async function buildSet(items: BankItem[], cfg: ExamConfig, code: string,
       for (const pc of unit) {
         const p = pc.part;
         if (!p) continue;
-        const isQ = pc.number != null || p.numberW > 0;
         const nominal = (PAGE_W / p.pageWidth) * size;
-        const eff = isQ ? p.w - p.numberW : p.w;
-        const avail = colW - (isQ ? gutterOf(size) : 0);
-        ks.push(eff * nominal > avail ? (avail / eff / nominal) * size : size);
+        const avail = colW - (isQ(pc) ? gutterOf(size) : 0);
+        let best = 0;
+        for (const d of dimsOf(pc)) {
+          const eff = Math.max(1, isQ(pc) ? d.w - p.numberW : d.w);
+          best = Math.max(best, eff * nominal > avail ? (avail / eff / nominal) * size : size);
+        }
+        ks.push(best);
       }
-    ks.sort((a, b) => a - b);
-    const ts = ks.length ? ks[Math.floor(ks.length * 0.75)] : size;
-    lastTs = ts;
+    const ts = commonScale(ks, size);
     // our numbers and instruction lines match the scanned text as it will be printed:
     // measured from the first-line height of the questions at this scale
     const lhs: number[] = [];
@@ -407,81 +386,59 @@ export async function buildSet(items: BankItem[], cfg: ExamConfig, code: string,
       for (const pc of unit) {
         const p = pc.part;
         if (!p || pc.number == null || !p.lineH) continue;
-        const eff = p.w - p.numberW;
-        const k = Math.min((PAGE_W / p.pageWidth) * ts, (colW - gutterOf(ts)) / Math.max(1, eff));
+        const eff = Math.max(1, dimsOf(pc)[0].w - p.numberW);
+        const k = Math.min((PAGE_W / p.pageWidth) * ts, (colW - gutterOf(ts)) / eff);
         lhs.push(p.lineH * k);
       }
     lhs.sort((a, b) => a - b);
     const textPx = lhs.length ? Math.max(14, Math.min(40, Math.round(lhs[Math.floor(lhs.length / 2)] * 0.8))) : Math.round(24 * ts);
     const numSize = Math.round(textPx * 1.1);
-    const tsT = numSize / 27;
-    const gutter = gutterOf(tsT);
+    const gutter = gutterOf(numSize / 27);
     const pieceGap = Math.max(2, Math.round(3 * ts));
     const unitGap = Math.max(4, Math.round(10 * ts));
-    const pages: Placed[][][] = [];
-    let page = 0;
-    let col = 0;
-    let pageTop = 0;
-    let y = 0;
-    const start = (n: number) => {
-      pages.push(Array.from({ length: cols }, () => []));
-      pageTop = headerBottom(cfg, n);
-      y = pageTop;
-    };
-    start(1);
-    const measure = (pc: Piece) => {
-      if (pc.own != null) return { k: 1, h: Math.round(textPx * 1.7), bubble: Math.round(textPx * 1.25) };
+    const measure = (pc: Piece): Measured => {
+      if (pc.own != null) return { k: 1, h: Math.round(textPx * 1.7), choice: 0, bubble: Math.round(textPx * 1.25) };
       if (pc.text != null) {
-        const fontPx = textPx;
-        const lines = wrapText(pc.text, colW, fontPx);
-        return { k: 1, h: lines.length * Math.round(fontPx * 1.4) + Math.round(fontPx * 0.25), lines, fontPx };
+        const lines = wrapText(pc.text, colW, textPx);
+        return { k: 1, h: lines.length * Math.round(textPx * 1.4) + Math.round(textPx * 0.25), choice: 0, lines, fontPx: textPx };
       }
       const p = pc.part!;
-      const isQ = pc.number != null || p.numberW > 0;
-      const avail = colW - (isQ ? gutter : 0);
-      // one scale for all (the size most pieces get), so text looks the same everywhere;
-      // only pieces still too wide for the column shrink further
-      let k = (PAGE_W / p.pageWidth) * ts;
-      const eff = isQ ? p.w - p.numberW : p.w;
-      if (eff * k > avail) k = avail / eff;
-      return { k, h: p.h * k };
-    };
-    const advance = () => {
-      col++;
-      if (col >= cols) {
-        col = 0;
-        page++;
-        start(page + 1);
-      } else y = pageTop;
-    };
-    for (const unit of pieces) {
-      const ms = unit.map(measure);
-      const unitH = ms.reduce((t, m) => t + m.h + pieceGap, 0);
-      if (y > pageTop && y + unitH > bottom && unitH <= bottom - pageTop) advance();
-      unit.forEach((pc, i) => {
-        const m = ms[i];
-        if (y + m.h > bottom && y > pageTop) advance();
-        const x0 = MX + col * (colW + gap);
-        const p = pc.part;
-        const isQ = !!p && (pc.number != null || p.numberW > 0);
-        const left = pc.own != null ? x0 + gutter : isQ ? Math.max(x0, x0 + gutter - p!.numberW * m.k) : x0;
-        pages[page][col].push({
-          piece: pc,
-          x: left,
-          y,
-          w: p ? p.w * m.k : colW,
-          h: m.h,
-          numSize,
-          numBase: p ? y + (p.lineTop + p.lineH) * m.k - Math.min(p.lineH * m.k * 0.12, 6) : 0,
-          lines: "lines" in m ? m.lines : undefined,
-          fontPx: "fontPx" in m ? m.fontPx : undefined,
-          bubble: "bubble" in m ? m.bubble : undefined,
-        });
-        y += m.h + pieceGap;
+      const avail = colW - (isQ(pc) ? gutter : 0);
+      // one scale for all (the size most pieces get), so text looks the same everywhere; the way of
+      // laying the options that keeps that scale and takes the least height wins; only pieces still
+      // too wide for the column shrink further
+      const kn = (PAGE_W / p.pageWidth) * ts;
+      let best: Measured | null = null;
+      dimsOf(pc).forEach((d, i) => {
+        const eff = Math.max(1, isQ(pc) ? d.w - p.numberW : d.w);
+        const k = Math.min(kn, avail / eff);
+        const m = { k, h: d.h * k, choice: i };
+        if (!best) best = m;
+        else {
+          const full = k >= kn * 0.98;
+          const bestFull = best.k >= kn * 0.98;
+          // a re-laid version has to save a little height to be used, so most questions look as printed
+          if ((full && !bestFull) || (full === bestFull && (full ? m.h < best.h * 0.97 : k > best.k * 1.02))) best = m;
+        }
       });
-      y += unitGap;
-    }
-    return pages;
+      return best!;
+    };
+    const ms = pieces.map((unit) => unit.map(measure));
+    return { ms, numSize, gutter, pieceGap, unitGap, heights: ms.map((u) => u.map((m) => m.h)) };
+  };
+  // a one-page paper may share out more room between its questions than the pages of a long paper
+  const flowOpts = (m: ReturnType<typeof measureAll>): FlowOptions => ({
+    cols,
+    top: (p) => headerBottom(cfg, p + 1),
+    bottom,
+    pieceGap: m.pieceGap,
+    unitGap: m.unitGap,
+    maxExtra: Math.round(m.numSize * (cfg.fitOnePage ? 2.2 : 1.2)),
+    stretchOnePage: true,
+  });
+  const pagesAt = (size: number) => {
+    const m = measureAll(size);
+    return countPages(m.heights, flowOpts(m));
   };
 
   let size = cfg.sizePct / 100;
@@ -490,32 +447,68 @@ export async function buildSet(items: BankItem[], cfg: ExamConfig, code: string,
     const fit = () => {
       let lo = 0.3;
       let hi = 2.5;
-      if (plan(lo).length > 1) return lo;
+      if (pagesAt(lo) > 1) return lo;
+      if (pagesAt(hi) === 1) return hi;
       for (let i = 0; i < 12; i++) {
         const mid = (lo + hi) / 2;
-        if (plan(mid).length === 1) lo = mid;
+        if (pagesAt(mid) === 1) lo = mid;
         else hi = mid;
       }
       return lo;
     };
-    // wide scans (e.g. from a two-column sheet) read bigger in one column fewer: take whichever
-    // column count gives the larger text
-    let best = { n: cols, size: fit(), ts: 0 };
-    plan(best.size);
-    best.ts = lastTs;
-    if (cols > 1) {
-      cols = cfg.columns - 1;
-      colW = colWOf(cols);
-      const s2 = fit();
-      const one = plan(s2).length === 1;
-      if (one && lastTs > best.ts * 1.05) best = { n: cols, size: s2, ts: lastTs };
+    // the teacher's column count is kept: the page is filled by the text size and the option rows
+    size = fit();
+  } else {
+    // a last page with only a few questions on it: a slightly smaller size (up to 8% smaller) that
+    // saves that page is taken instead
+    const n = pagesAt(size);
+    if (n > 1 && pagesAt(size * 0.92) < n) {
+      let lo = size * 0.92;
+      let hi = size;
+      for (let i = 0; i < 8; i++) {
+        const mid = (lo + hi) / 2;
+        if (pagesAt(mid) < n) lo = mid;
+        else hi = mid;
+      }
+      size = lo;
     }
-    cols = best.n;
-    colW = colWOf(cols);
-    size = best.size;
   }
-  const pagesPlaced = plan(size);
-  const total = pagesPlaced.length;
+  const m = measureAll(size);
+  const flowed = flowColumns(m.heights, flowOpts(m));
+  const total = flowed.pages;
+  // how full the last page is before its gaps are stretched: low when the questions are held back
+  // by the width of the columns (a cut question cannot wrap its lines), so fewer columns would print bigger
+  const tight = flowColumns(m.heights, { ...flowOpts(m), maxExtra: 0 });
+  const lastPage = tight.pages - 1;
+  const ends = Array.from({ length: cols }, () => 0);
+  tight.spots.forEach((row, u) =>
+    row.forEach((s, i) => {
+      if (s.page === lastPage) ends[s.col] = Math.max(ends[s.col], s.y + m.heights[u][i]);
+    }),
+  );
+  const lastTop = flowOpts(m).top(lastPage);
+  const fillPct = Math.round((100 * ends.reduce((t, e) => t + Math.max(0, e - lastTop), 0)) / (cols * (bottom - lastTop)));
+  type Placed = { piece: Piece; x: number; y: number; w: number; h: number; numBase: number; me: Measured };
+  const pagesPlaced: Placed[][][] = Array.from({ length: total }, () => Array.from({ length: cols }, () => []));
+  pieces.forEach((unit, u) =>
+    unit.forEach((pc, i) => {
+      const s = flowed.spots[u][i];
+      const me = m.ms[u][i];
+      const x0 = MX + s.col * (colW + gap);
+      const p = pc.part;
+      const d = p ? dimsOf(pc)[me.choice] : null;
+      const left = pc.own != null ? x0 + m.gutter : p && isQ(pc) ? Math.max(x0, x0 + m.gutter - p.numberW * me.k) : x0;
+      pagesPlaced[s.page][s.col].push({
+        piece: pc,
+        x: left,
+        y: s.y,
+        w: d ? d.w * me.k : colW,
+        h: me.h,
+        numBase: p ? s.y + (p.lineTop + p.lineH) * me.k - Math.min(p.lineH * me.k * 0.12, 6) : 0,
+        me,
+      });
+    }),
+  );
   const urls: string[] = [];
   let scan: GeneratedSet["scan"] = null;
   for (let pi = 0; pi < total; pi++) {
@@ -529,7 +522,7 @@ export async function buildSet(items: BankItem[], cfg: ExamConfig, code: string,
       for (const p of pagesPlaced[pi][ci]) {
         if (p.piece.own != null) {
           // our own bubbles: ক খ গ ঘ in circles, in one row
-          const d = p.bubble!;
+          const d = p.me.bubble!;
           const cy = p.y + p.h / 2;
           const rects: Rect[] = [];
           OPTIONS.forEach((lab, j) => {
@@ -550,26 +543,29 @@ export async function buildSet(items: BankItem[], cfg: ExamConfig, code: string,
           cap.questions[p.piece.own] = { rects, own: true };
           continue;
         }
-        if (p.lines) {
+        if (p.me.lines) {
           ctx.fillStyle = "#111";
           ctx.textAlign = "left";
-          ctx.font = `bold ${p.fontPx}px ${FONT}`;
-          const lh = Math.round(p.fontPx! * 1.4);
-          p.lines.forEach((l, i) => ctx.fillText(l, p.x, p.y + i * lh + p.fontPx! * 1.02));
+          ctx.font = `bold ${p.me.fontPx}px ${FONT}`;
+          const lh = Math.round(p.me.fontPx! * 1.4);
+          p.me.lines.forEach((l, i) => ctx.fillText(l, p.x, p.y + i * lh + p.me.fontPx! * 1.02));
           continue;
         }
-        const im = await loadImg(p.piece.part!.src);
+        const part = p.piece.part!;
         ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(im, p.x, p.y, p.w, p.h);
-        const mk = p.piece.marks;
-        if (mk) {
-          const k = p.w / p.piece.part!.w;
-          cap.questions[mk.q] = { rects: mk.rects.map(([a, b, c2, d2]) => [p.x + a * k, p.y + b * k, p.x + c2 * k, p.y + d2 * k] as Rect), own: false };
+        const k = p.me.k;
+        if (p.piece.choices) {
+          const a = p.piece.choices[p.me.choice];
+          ctx.drawImage(await drawArranged(part, a), p.x, p.y, a.w * k, a.h * k);
+          cap.questions[p.piece.q!] = { rects: a.marks.map(([x0, y0, x1, y1]) => [p.x + x0 * k, p.y + y0 * k, p.x + x1 * k, p.y + y1 * k] as Rect), own: false };
+        } else {
+          const d = dimsOf(p.piece)[0];
+          ctx.drawImage(await loadImg(part.src), 0, 0, d.w, d.h, p.x, p.y, d.w * k, d.h * k);
         }
         if (p.piece.number != null) {
           ctx.fillStyle = "#111";
           ctx.textAlign = "left";
-          ctx.font = `bold ${p.numSize}px ${FONT}`;
+          ctx.font = `bold ${m.numSize}px ${FONT}`;
           ctx.fillText(`${toBn(p.piece.number)}.`, MX + ci * (colW + gap), p.numBase);
         }
       }
@@ -586,9 +582,9 @@ export async function buildSet(items: BankItem[], cfg: ExamConfig, code: string,
     scan,
     sizePct: Math.round(size * 100),
     columns: cols,
+    fillPct,
   };
 }
-
 /** Set number i (0-based) of a paper: the question order and option shuffle come from the seed. */
 export function buildSetAt(items: BankItem[], cfg: ExamConfig, i: number): Promise<GeneratedSet> {
   const code = setCodes(cfg)[i];

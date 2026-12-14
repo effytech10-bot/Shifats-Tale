@@ -77,7 +77,7 @@ export interface ExamConfig {
   fullMarks: string;
   setCount: number;
   setLabels: "bn" | "num";
-  columns: 2 | 3;
+  columns: 1 | 2 | 3;
   sizePct: number;
   firstSetOriginal: boolean;
   seed: number;
@@ -107,4 +107,6 @@ export interface GeneratedSet {
   /** the text size the layout settled on (percent) and the columns it used */
   sizePct?: number;
   columns?: number;
+  /** how much of the last page's question area the questions fill (percent, before gaps are stretched) */
+  fillPct?: number;
 }

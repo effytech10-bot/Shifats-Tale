@@ -62,7 +62,7 @@ export function Chip({ on, children, className, ...rest }: React.ButtonHTMLAttri
   );
 }
 
-/** A row of equal choices where exactly one is chosen (sets ১–৪, columns ২/৩). */
+/** A row of equal choices where exactly one is chosen (sets ১–৪, columns ১/২/৩). */
 export function Segmented<T extends string | number>({
   value,
   options,

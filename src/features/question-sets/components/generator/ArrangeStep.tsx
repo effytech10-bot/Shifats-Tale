@@ -95,6 +95,9 @@ export function ArrangeStep(p: Props) {
   const totalPages = sets?.reduce((s, x) => s + x.pages.length, 0) ?? 0;
   const codes = sets?.map((s) => s.code) ?? [];
   const sizePct = sets?.[0]?.sizePct;
+  // one page with room left at the foot: the questions are as big as the column width allows
+  const fillPct = sets?.[0]?.fillPct;
+  const roomLeft = cfg.fitOnePage && cfg.columns > 1 && sets?.[0]?.pages.length === 1 && fillPct != null && fillPct < 75;
 
   const reshuffle = () => {
     up("seed", Math.floor(Math.random() * 1e9));
@@ -339,10 +342,16 @@ export function ArrangeStep(p: Props) {
               value={cfg.columns}
               onChange={(v) => up("columns", v)}
               options={[
+                { value: 1, label: "১ কলাম" },
                 { value: 2, label: "২ কলাম" },
                 { value: 3, label: "৩ কলাম" },
               ]}
             />
+            {roomLeft && (
+              <p className="-mt-1 text-sm text-muted">
+                প্রশ্নগুলো কলামের চওড়ায় আর বড় হতে পারছে না, তাই পাতার নিচে জায়গা থাকছে। {bn(cfg.columns - 1)} কলামে লেখা বড় হবে।
+              </p>
+            )}
             <div>
               <Check
                 checked={cfg.fitOnePage}

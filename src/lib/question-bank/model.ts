@@ -169,10 +169,19 @@ export const saveItemsSchema = z.object({
   sourceName: z.string().trim().min(1, "প্রশ্নের উৎসের একটা নাম দিন।").max(160),
   origin: z.enum(["UPLOAD", "IMPORT"]).default("UPLOAD"),
   pageCount: z.number().int().min(0).max(500).nullable().default(null),
-  qtype: z.enum(["MCQ", "MCQ_MULTI"]).default("MCQ"),
+  qtype: z.enum(["MCQ", "MCQ_MULTI", "CQ"]).default("MCQ"),
   placement: placementSchema,
   labels: labelsSchema.default({ difficulty: null, tags: [], boardName: "", boardYear: null }),
   items: z.array(savedItemSchema).min(1).max(MAX_ITEMS_PER_SAVE),
+}).superRefine((v, ctx) => {
+  // a cut creative question is one picture of stem and ক–ঘ: it stands alone and has no option answer
+  if (v.qtype !== "CQ") return;
+  v.items.forEach((it, i) => {
+    if (it.kind !== "single")
+      ctx.addIssue({ code: "custom", path: ["items", i, "kind"], message: "সৃজনশীল প্রশ্ন আলাদা উদ্দীপকে ভাগ হয় না।" });
+    if (it.questions.some((q) => q.answer !== null))
+      ctx.addIssue({ code: "custom", path: ["items", i, "questions"], message: "সৃজনশীল প্রশ্নে অপশন উত্তর থাকে না।" });
+  });
 });
 export type SaveItemsInput = z.input<typeof saveItemsSchema>;
 export type SaveItemsData = z.output<typeof saveItemsSchema>;

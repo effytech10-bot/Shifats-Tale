@@ -2,8 +2,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ArrowRight, CheckCircle2, Combine, FileUp, Loader2, MousePointer2, PlusSquare, RefreshCw, Scissors, SplitSquareVertical, Trash2, type LucideIcon } from "lucide-react";
 import { BOX_COLORS, BoxEditor, type BoxLabel } from "./BoxEditor";
-import { Btn, Card, ConfirmDialog, Field, Notice, Pill, Segmented, SelectField, StatusChip, Tabs, cx, inputCls } from "./ui";
-import { applySolutions, autoHeadY, detectOnCanvas, loadFileAsCanvases, newId, orderBoxes, straighten } from "../lib/image";
+import { Btn, Card, Check, ConfirmDialog, Field, Notice, Pill, Segmented, SelectField, StatusChip, Tabs, cx, inputCls } from "./ui";
+import { applyCq, applySolutions, autoHeadY, detectOnCanvas, loadFileAsCanvases, looksLikeCq, newId, orderBoxes, resetBoxes, straighten } from "../lib/image";
 import type { Box, PageDoc } from "../lib/types";
 import { toBn } from "../lib/layout";
 import { EMPTY_PLACEMENT, PlacementPicker, type PlacementValue } from "./bank/PlacementPicker";
@@ -14,7 +14,7 @@ export interface ExtractMeta {
   source: string;
   /** where the questions go in the bank */
   placement: PlacementValue;
-  qtype: "MCQ" | "MCQ_MULTI";
+  qtype: "MCQ" | "MCQ_MULTI" | "CQ";
   difficulty: Difficulty | null;
   tags: string[];
 }
@@ -32,6 +32,33 @@ interface Props {
 }
 
 const TYPE_LABEL: Record<Box["type"], string> = { question: "প্রশ্ন", stimulus: "উদ্দীপক", continuation: "আগের প্রশ্নের বাকি অংশ" };
+/** a creative question is one box (stem, picture and ক–ঘ together), so it has no separate উদ্দীপক */
+const CQ_TYPES: Box["type"][] = ["question", "continuation"];
+
+/** Copies of the pages (so state is not changed in place) with the boxes laid out for the question type. */
+function layOut(pages: PageDoc[], cq: boolean, only?: Set<string>): { pages: PageDoc[]; note: string | null } {
+  const all = pages.map((p) => ({ ...p }));
+  const fresh = only ? all.filter((p) => only.has(p.id)) : all;
+  resetBoxes(fresh);
+  if (cq) {
+    // earlier pages are read too, so a question running on from them is kept, but only new pages change
+    const keep = new Map(all.filter((p) => !fresh.includes(p)).map((p) => [p.id, p.boxes]));
+    const res = applyCq(all);
+    for (const p of all) if (keep.has(p.id)) p.boxes = keep.get(p.id)!;
+    const notes: string[] = [];
+    if (res.solutions) notes.push("উত্তর আর সমাধানের অংশ বাদ দিয়ে শুধু প্রশ্ন কাটা হবে।");
+    if (res.movedPictures) notes.push(`নম্বরের আগে ছাপা ${toBn(res.movedPictures)}টা চিত্র যে প্রশ্নে "চিত্রে" বলা আছে সেই প্রশ্নের সাথে বসানো হয়েছে।`);
+    if (!res.fromText) notes.push("এটা ছবি বা স্ক্যান, তাই নম্বর দেখে ভাগ করা যায়নি। প্রতিটা প্রশ্ন উদ্দীপক আর ক-ঘ সহ একটা বক্সে আছে কিনা মিলিয়ে নিও।");
+    return { pages: all, note: notes.length ? notes.join(" ") : null };
+  }
+  const sol = applySolutions(fresh);
+  return {
+    pages: all,
+    note: sol.answerLines
+      ? `এটা সমাধানসহ পেপার। উত্তর আর সমাধানের অংশ বাদ দিয়ে শুধু প্রশ্ন কাটা হবে, আর ${toBn(sol.answered)}টা প্রশ্নের উত্তর পেপার থেকেই বসানো হয়েছে। পরের ধাপে মিলিয়ে নিও।`
+      : null,
+  };
+}
 
 export function ExtractView({ pages, setPages, meta, setMeta, taxonomy, reloadTaxonomy, onCrop }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
@@ -77,17 +104,20 @@ export function ExtractView({ pages, setPages, meta, setMeta, taxonomy, reloadTa
               cols,
               boxes,
               skew,
+              detected: boxes.map((b) => ({ ...b })),
             });
           }
         }
-        // a paper with solutions: the solutions stay out, the answers go in
-        const sol = applySolutions(out);
-        if (sol.answerLines)
-          setSolutionNote(
-            `এটা সমাধানসহ পেপার। উত্তর আর সমাধানের অংশ বাদ দিয়ে শুধু প্রশ্ন কাটা হবে, আর ${toBn(sol.answered)}টা প্রশ্নের উত্তর পেপার থেকেই বসানো হয়েছে। পরের ধাপে মিলিয়ে নিও।`,
-          );
+        // a creative-question paper is cut one whole question (stem, picture, ক–ঘ) per box
+        const switchToCq = meta.qtype !== "CQ" && looksLikeCq(out);
+        const cq = meta.qtype === "CQ" || switchToCq;
+        if (switchToCq) setMeta((m) => ({ ...m, qtype: "CQ" }));
+        // a paper with solutions: the solutions stay out (and for MCQ the answers go in)
+        const laid = layOut([...pages, ...out], cq, new Set(out.map((p) => p.id)));
+        const lead = switchToCq ? "এটা সৃজনশীল প্রশ্নপত্র, তাই প্রতিটা প্রশ্ন উদ্দীপক আর ক-ঘ সহ একসাথে কাটা হচ্ছে। MCQ হলে উপরে প্রশ্নের ধরন বদলে দাও।" : null;
+        setSolutionNote([lead, laid.note].filter(Boolean).join(" ") || null);
         setActive(pages.length);
-        setPages((prev) => [...prev, ...out]);
+        setPages(laid.pages);
         if (!meta.source && list[0]) setMeta((m) => ({ ...m, source: list[0].name.replace(/\.[^.]+$/, "") }));
       } catch (e) {
         console.error(e);
@@ -96,7 +126,7 @@ export function ExtractView({ pages, setPages, meta, setMeta, taxonomy, reloadTa
         setBusy(null);
       }
     },
-    [expected, meta.source, pages.length, setMeta, setPages],
+    [expected, meta.source, meta.qtype, pages, setMeta, setPages],
   );
 
   const redetect = async () => {
@@ -104,11 +134,26 @@ export function ExtractView({ pages, setPages, meta, setMeta, taxonomy, reloadTa
     setBusy("আবার খুঁজছি...");
     const exp = Number(expected) > 0 ? Number(expected) : null;
     const { boxes, cols } = await detectOnCanvas(page.canvas, exp);
-    const np: PageDoc = { ...page, boxes, cols };
-    applySolutions([np]);
-    setPages((ps) => ps.map((p) => (p.id === page.id ? np : p)));
+    const np: PageDoc = { ...page, boxes, cols, detected: boxes.map((b) => ({ ...b })) };
+    const laid = layOut(
+      pages.map((p) => (p.id === page.id ? np : p)),
+      meta.qtype === "CQ",
+      new Set([page.id]),
+    );
+    setPages(laid.pages);
     setSelected(null);
     setBusy(null);
+  };
+
+  /** Changing to or from সৃজনশীল lays the boxes out again for the new type. */
+  const changeQtype = (qtype: ExtractMeta["qtype"]) => {
+    const cqChanged = (qtype === "CQ") !== (meta.qtype === "CQ");
+    setMeta((m) => ({ ...m, qtype }));
+    if (!cqChanged || !pages.length) return;
+    const laid = layOut(pages, qtype === "CQ");
+    setPages(laid.pages);
+    setSelected(null);
+    setSolutionNote(["প্রশ্নের ধরন বদলেছে, তাই বক্সগুলো নতুন করে সাজানো হয়েছে।", laid.note].filter(Boolean).join(" "));
   };
 
   const setBoxes = (boxes: Box[]) => setPages((ps) => ps.map((p) => (p.id === page.id ? { ...p, boxes } : p)));
@@ -124,7 +169,8 @@ export function ExtractView({ pages, setPages, meta, setMeta, taxonomy, reloadTa
         else if (b.type === "stimulus") {
           st++;
           labels[b.id] = { text: `উদ্দীপক→${toBn(b.groupSize)}` };
-        } else labels[b.id] = { text: q ? `${toBn(q)} এর বাকি` : "বাকি অংশ", bad: !q };
+        } else if (b.cqNext) labels[b.id] = { text: `${toBn(q + 1)} এর চিত্র` };
+        else labels[b.id] = { text: q ? `${toBn(q)} এর বাকি` : "বাকি অংশ", bad: !q };
       }
     }
     return { labels, counts: { q, st } };
@@ -176,12 +222,16 @@ export function ExtractView({ pages, setPages, meta, setMeta, taxonomy, reloadTa
     return () => window.removeEventListener("keydown", onKey);
   }, [sel, deleteSel]);
 
+  const isCq = meta.qtype === "CQ";
+  const boxTypes = isCq ? CQ_TYPES : (Object.keys(TYPE_LABEL) as Box["type"][]);
   const expN = Number(expected) || 0;
   const mismatch = expN > 0 && expN !== counts.q;
 
   const toolbarNote = mismatch
     ? `পাওয়া গেছে ${toBn(counts.q)}টা প্রশ্ন, তুমি বলেছ ${toBn(expN)}টা`
-    : `পাওয়া গেছে ${toBn(counts.q)}টা প্রশ্ন, ${toBn(counts.st)}টা উদ্দীপক`;
+    : isCq
+      ? `পাওয়া গেছে ${toBn(counts.q)}টা সৃজনশীল প্রশ্ন`
+      : `পাওয়া গেছে ${toBn(counts.q)}টা প্রশ্ন, ${toBn(counts.st)}টা উদ্দীপক`;
 
   return (
     <div className="space-y-5 font-bengali">
@@ -241,8 +291,9 @@ export function ExtractView({ pages, setPages, meta, setMeta, taxonomy, reloadTa
               options={[
                 { value: "MCQ", label: "সাধারণ MCQ" },
                 { value: "MCQ_MULTI", label: "বহুপদী সমাপ্তিসূচক" },
+                { value: "CQ", label: "সৃজনশীল (CQ)" },
               ]}
-              onChange={(qtype) => setMeta((m) => ({ ...m, qtype }))}
+              onChange={changeQtype}
             />
           </div>
           <div className="grid gap-2">
@@ -338,7 +389,7 @@ export function ExtractView({ pages, setPages, meta, setMeta, taxonomy, reloadTa
                     <div className="space-y-4">
                       <p className="text-base font-bold text-text">বাছাই করা বক্স: {labels[sel.id]?.text}</p>
                       <div role="radiogroup" aria-label="বক্সের ধরন" className="grid gap-2">
-                        {(Object.keys(TYPE_LABEL) as Box["type"][]).map((t) => {
+                        {boxTypes.map((t) => {
                           const on = sel.type === t;
                           return (
                             <button
@@ -346,7 +397,7 @@ export function ExtractView({ pages, setPages, meta, setMeta, taxonomy, reloadTa
                               type="button"
                               role="radio"
                               aria-checked={on}
-                              onClick={() => patchSel((b) => ({ ...b, type: t, headY: t === "stimulus" ? (b.headY ?? autoHeadY(page, b)) : b.headY }))}
+                              onClick={() => patchSel((b) => ({ ...b, type: t, cqNext: t === "continuation" ? b.cqNext : undefined, headY: t === "stimulus" ? (b.headY ?? autoHeadY(page, b)) : b.headY }))}
                               className={cx(
                                 "flex min-h-12 items-center gap-3 rounded-xl border px-3 text-left text-base font-medium transition-colors duration-150 ease-out sm:min-h-10",
                                 on ? "border-primary bg-primary-soft text-primary" : "border-line-strong text-text hover:bg-sunken"
@@ -358,6 +409,11 @@ export function ExtractView({ pages, setPages, meta, setMeta, taxonomy, reloadTa
                           );
                         })}
                       </div>
+                      {isCq && sel.type === "continuation" && (
+                        <Check checked={!!sel.cqNext} onChange={(v) => patchSel((b) => ({ ...b, cqNext: v || undefined }))} hint="নম্বরের আগে ছাপা চিত্র, যেটা পরের প্রশ্নের নিচে বসবে।">
+                          এটা পরের প্রশ্নের চিত্র
+                        </Check>
+                      )}
                       {sel.type === "stimulus" && (
                         <SelectField
                           label="এই উদ্দীপকের প্রশ্ন কয়টা?"
@@ -371,6 +427,9 @@ export function ExtractView({ pages, setPages, meta, setMeta, taxonomy, reloadTa
                         <p className="text-sm leading-relaxed text-muted">
                           কমলা দাগের উপরের অংশ (&ldquo;নিচের তথ্যের আলোকে ... নং প্রশ্নের উত্তর দাও&rdquo;) বাদ যাবে, সেটে নতুন নম্বরসহ এই লাইনটা বসবে। দাগটা টেনে ঠিক করো। উপরে কিছু বাদ দিতে না চাইলে দাগটা বক্সের একদম উপরে তুলে দাও।
                         </p>
+                      )}
+                      {sel.type === "question" && isCq && (
+                        <p className="text-sm leading-relaxed text-muted">উদ্দীপক, চিত্র আর ক-ঘ সব যেন এই বক্সে থাকে। অন্য কলাম বা পেজে চলে গেলে সেই অংশে &ldquo;আগের প্রশ্নের বাকি অংশ&rdquo; বক্স রাখো।</p>
                       )}
                       {sel.type === "question" && (
                         <p className="text-sm leading-relaxed text-muted">
@@ -395,7 +454,7 @@ export function ExtractView({ pages, setPages, meta, setMeta, taxonomy, reloadTa
                 </Card>
                 <Card className="space-y-2 p-4 text-[15px] leading-relaxed text-muted">
                   <p className="text-base font-bold text-text">রঙের মানে</p>
-                  {(Object.keys(TYPE_LABEL) as Box["type"][]).map((t) => (
+                  {boxTypes.map((t) => (
                     <p key={t} className="flex items-center gap-2">
                       <span className={cx("h-3 w-6 shrink-0 rounded-sm", t === "continuation" && "opacity-70")} style={{ backgroundColor: BOX_COLORS[t] }} aria-hidden />
                       {TYPE_LABEL[t]}

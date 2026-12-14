@@ -10,14 +10,24 @@ export interface Draft {
   warnings: string[];
 }
 
-/** Turn the edited boxes of all pages into question items (crops made here). */
-export async function buildDraft(pages: PageDoc[], meta: { source: string; subject: string; chapter: string; className: string }): Promise<Draft> {
+/**
+ * Turn the edited boxes of all pages into question items (crops made here). With `cq` each question
+ * is a creative question: one picture of stem and ক–ঘ, no options or answer to find.
+ */
+export async function buildDraft(
+  pages: PageDoc[],
+  meta: { source: string; subject: string; chapter: string; className: string },
+  { cq = false }: { cq?: boolean } = {},
+): Promise<Draft> {
   const items: BankItem[] = [];
   const warnings: string[] = [];
   let pendingGroup: { item: BankItem; need: number } | null = null;
   let lastQuestion: QuestionEntry | null = null;
   let lastStimulus: Part[] | null = null;
   let qNo = 0;
+  // CQ: a picture printed before a number, waiting for that question
+  let nextPictures: Part[] = [];
+  const pendingPics = new Map<QuestionEntry, Part[]>();
   const now = Date.now();
   const grays = new Map<Part, GrayBuf>();
   const cuts = new Map<Part, Cropped>();
@@ -62,7 +72,9 @@ export async function buildDraft(pages: PageDoc[], meta: { source: string; subje
   for (const page of pages) {
     for (const b of orderBoxes(page)) {
       if (++n % 4 === 0) await new Promise((r) => setTimeout(r, 0));
-      if (b.type === "stimulus") {
+      if (cq && b.type === "continuation" && b.cqNext) {
+        nextPictures.push(crop(page, b, false, false));
+      } else if (b.type === "stimulus" && !cq) {
         if (pendingGroup && pendingGroup.item.questions.length === 0) warnings.push("একটা উদ্দীপকের পরে কোনো প্রশ্ন নেই।");
         const item = mk("group");
         item.stimulus.push(crop(page, b, false, false));
@@ -71,12 +83,17 @@ export async function buildDraft(pages: PageDoc[], meta: { source: string; subje
         lastStimulus = item.stimulus;
         lastQuestion = null;
       } else if (b.type === "continuation") {
-        if (lastQuestion) lastQuestion.parts.push(crop(page, b, false, true));
+        if (lastQuestion) lastQuestion.parts.push(crop(page, b, false, !cq));
         else if (lastStimulus) lastStimulus.push(crop(page, b, false, false));
         else warnings.push("একটা \"আগের অংশ\" বক্সের আগে কোনো প্রশ্ন নেই, সেটা বাদ গেছে।");
       } else {
         qNo++;
-        const q: QuestionEntry = { id: newId("q"), parts: [crop(page, b, true, true)], answer: b.answer ?? "", sourceNo: qNo };
+        const q: QuestionEntry = { id: newId("q"), parts: [crop(page, b, true, !cq)], answer: cq ? "" : (b.answer ?? ""), sourceNo: qNo };
+        if (nextPictures.length) {
+          // the picture waits for the next number; the stem ("চিত্রে...") is in this question's own part
+          pendingPics.set(q, nextPictures);
+          nextPictures = [];
+        }
         if (pendingGroup && pendingGroup.item.questions.length < pendingGroup.need) {
           pendingGroup.item.questions.push(q);
           if (pendingGroup.item.questions.length >= pendingGroup.need) pendingGroup = null;
@@ -91,13 +108,22 @@ export async function buildDraft(pages: PageDoc[], meta: { source: string; subje
       }
     }
   }
+  if (nextPictures.length) {
+    if (lastQuestion) {
+      lastQuestion.parts.push(...nextPictures);
+      warnings.push("শেষের একটা চিত্রের পরে কোনো প্রশ্ন নেই, সেটা শেষ প্রশ্নের সাথে বসানো হয়েছে।");
+    } else warnings.push("একটা চিত্রের সাথে কোনো প্রশ্ন নেই, সেটা বাদ গেছে।");
+  }
+  // the moved picture goes after the question's own text (it was printed before the number)
+  for (const [q, pics] of pendingPics) q.parts.push(...pics);
   for (const it of items) {
     it.stimulus = joinParts(it.stimulus, false);
-    for (const q of it.questions) q.parts = joinParts(q.parts, true);
+    for (const q of it.questions) q.parts = joinParts(q.parts, !cq);
     await new Promise((r) => setTimeout(r, 0));
   }
   // second chance for questions whose ক খ গ ঘ were not found: match the markers found elsewhere on the sheet
   const allQ = items.flatMap((it) => it.questions);
+  if (cq) return { items: items.filter((it) => it.questions.length > 0), questionCount: qNo, warnings };
   const tpl: GrayBuf[][] = [[], [], [], []];
   for (const q of allQ)
     for (const p of q.parts)

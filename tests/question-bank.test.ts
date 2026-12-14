@@ -193,6 +193,21 @@ test("a cut paper goes in with its passage, labels and draft status", async () =
   assert.strictEqual(t.db.rows("qb_uploads")[0].question_count, 4);
 });
 
+test("cut creative questions go in as সৃজনশীল, one picture each, ready with a chapter", async () => {
+  const t = await bankWithTree();
+  const cq = (n: number) => ({ kind: "single" as const, questions: [{ parts: [part(n), part(n + 10)], answer: null, sourceNo: n }] });
+  const res = await saveCutQuestions(t.db, paper({ cls: t.cls, sub: t.sub, ch: t.ch }, { qtype: "CQ", items: [cq(1), cq(2)] }), null);
+  assert.strictEqual(res.questionCount, 2);
+  assert.strictEqual(res.readyCount, 2, "a CQ needs no answer");
+  const qs = t.db.rows("qb_questions");
+  assert.ok(qs.every((q) => q.qtype === "CQ" && q.answer === null && q.status === "READY" && q.parts.length === 2));
+  assert.strictEqual(t.db.rows("qb_stimuli").length, 0);
+  // a CQ is not split into a passage and questions, and has no option answer
+  const base = { sourceName: "x", qtype: "CQ" as const, placement: { classId: U(1), subjectId: U(2) } };
+  assert.ok(!saveItemsSchema.safeParse({ ...base, items: [{ kind: "group", stimulus: [part(1)], questions: [{ parts: [part(2)] }] }] }).success);
+  assert.ok(!saveItemsSchema.safeParse({ ...base, items: [{ kind: "single", questions: [{ parts: [part(1)], answer: 1 }] }] }).success);
+});
+
 test("with no chapter yet, every question is a draft", async () => {
   const t = await bankWithTree();
   const res = await saveCutQuestions(t.db, paper({ cls: t.cls, sub: t.sub }), null);

@@ -20,6 +20,7 @@ import {
   ClipboardList,
   CalendarDays,
   FileStack,
+  ClipboardCheck,
 } from "lucide-react";
 
 interface StudentNavBatch {
@@ -105,6 +106,7 @@ export function StudentSidebar({ className, onLinkClick, activeBatches = [] }: S
   navItems.push(
     { label: "Exams & Results", href: "/student/exams", icon: GraduationCap },
     { label: "Practice", href: "/student/practice", icon: FileStack },
+    { label: "Self exam", href: "/student/self-exams", icon: ClipboardCheck },
     { label: "Payments", href: "/student/payments", icon: CreditCard },
     { label: "Notifications", href: "/student/notifications", icon: Bell },
     { label: "Profile", href: "/student/profile", icon: User },

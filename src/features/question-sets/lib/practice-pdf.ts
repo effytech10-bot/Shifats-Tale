@@ -8,6 +8,8 @@
 import { answerGridPages, type AnswerPlace } from "@/lib/practice/model";
 import { DEFAULT_STIMULUS_TEXT, FONT, PAGE_H, PAGE_W, buildSet, clearImageCache, ensureFont, preloadItems, toBn } from "./layout";
 import { PdfWriter } from "./output";
+import { drawOmrSheet, encodeSheet, SHEET_PX_H, SHEET_PX_W } from "./omr-sheet-canvas";
+import type { SheetConfig } from "@/lib/omr/sheet-layout";
 import type { Answer, BankItem, ExamConfig } from "./types";
 
 /** Size of a practice page in the PDF: A4 at about 150 dpi. */
@@ -30,9 +32,14 @@ export interface PracticePdfOptions {
   answers: AnswerPlace;
   /** text size in percent (100 = as printed) */
   sizePct: number;
+  /** printed in the header, e.g. "সময়: ৩০ মিনিট" / "পূর্ণমান: ৩০" (self exams) */
+  duration?: string;
+  fullMarks?: string;
+  /** self exam: an OMR answer sheet on the last page, with this link in its QR code */
+  sheet?: { config: SheetConfig; qrText: string; footer: string[] };
 }
 
-export type PracticeStage = "pictures" | "pages" | "answers";
+export type PracticeStage = "pictures" | "pages" | "answers" | "sheet";
 export interface PracticeProgress {
   stage: PracticeStage;
   done: number;
@@ -43,7 +50,7 @@ export interface PracticePdf {
   blob: Blob;
   pageCount: number;
   questionCount: number;
-  /** pictures of the first two pages (object URLs: revoke them when done) */
+  /** pictures of the first two pages, and the answer sheet when there is one (object URLs: revoke them when done) */
   previews: string[];
 }
 
@@ -70,8 +77,8 @@ export function practiceConfig(o: PracticePdfOptions, questionCount: number, cha
     institution: o.institution,
     subject: o.subject,
     className: o.className,
-    duration: "",
-    fullMarks: `প্রশ্ন: ${toBn(questionCount)}টি`,
+    duration: o.duration ?? "",
+    fullMarks: o.fullMarks ?? `প্রশ্ন: ${toBn(questionCount)}টি`,
     setCount: 1,
     setLabels: "bn",
     columns: o.columns,
@@ -86,7 +93,7 @@ export function practiceConfig(o: PracticePdfOptions, questionCount: number, cha
     instruction: o.note,
     practice: {
       answers: o.answers,
-      extraPages: o.answers === "END" ? answerPageCount(questionCount) : 0,
+      extraPages: (o.answers === "END" ? answerPageCount(questionCount) : 0) + (o.sheet ? 1 : 0),
       chapterHeadings,
     },
   };
@@ -191,6 +198,15 @@ export async function makePracticePdf(
         if (previews.length < 2) previews.push(URL.createObjectURL(new Blob([bytes as BlobPart], { type: "image/jpeg" })));
         onProgress?.({ stage: "answers", done: i + 1, total: grid.length });
       }
+    }
+    if (o.sheet) {
+      onProgress?.({ stage: "sheet", done: 0, total: 1 });
+      const page = drawOmrSheet(o.sheet.config, o.sheet.qrText, o.sheet.footer);
+      const bytes = await encodeSheet(page);
+      page.width = page.height = 0;
+      pdf.addJpeg(bytes, SHEET_PX_W, SHEET_PX_H);
+      previews.push(URL.createObjectURL(new Blob([bytes as BlobPart], { type: "image/jpeg" })));
+      onProgress?.({ stage: "sheet", done: 1, total: 1 });
     }
     const pageCount = pdf.pageCount;
     return { blob: pdf.finish(), pageCount, questionCount, previews };

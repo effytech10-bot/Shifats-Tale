@@ -1,0 +1,71 @@
+import { NextRequest, NextResponse } from "next/server";
+import { GetObjectCommand } from "@aws-sdk/client-s3";
+import { r2BucketName, r2Client } from "@/lib/r2";
+import { requireActiveStudent, requireActiveUser } from "@/lib/auth-guards";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { imageTypeOfKey } from "@/lib/question-bank/model";
+import { uuid } from "@/lib/practice/model";
+import { imageKeysOf, questionViews, selfExamForStudent } from "@/lib/practice/self-exam-service";
+
+/**
+ * A question image of a self exam, for its result page. A student may load only the images of a self
+ * exam sent to their batch, and only once they have submitted a sheet for it; a teacher may load any.
+ */
+export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string; name: string }> }) {
+  const { id, name } = await params;
+  const noStore = { "Cache-Control": "private, no-store" };
+  const key = `question-bank/${name}`;
+  const type = imageTypeOfKey(key);
+  if (!type || !uuid.safeParse(id).success) return NextResponse.json({ error: "Not found" }, { status: 404, headers: noStore });
+
+  const admin = createAdminClient();
+  let role: string;
+  try {
+    role = (await requireActiveUser()).profile.role;
+  } catch (err: any) {
+    const status = err?.name === "UnauthorizedError" ? 401 : 403;
+    return NextResponse.json({ error: "Access denied" }, { status, headers: noStore });
+  }
+
+  let questionIds: string[];
+  if (role === "TEACHER") {
+    const { data } = await admin.from("practice_sets").select("question_ids").eq("id", id).maybeSingle();
+    questionIds = data?.question_ids ?? [];
+  } else {
+    let studentId: string;
+    try {
+      studentId = (await requireActiveStudent()).studentProfile.id;
+    } catch {
+      return NextResponse.json({ error: "Access denied" }, { status: 403, headers: noStore });
+    }
+    const exam = await selfExamForStudent(admin, id.toLowerCase(), studentId, new Date());
+    if (!exam) return NextResponse.json({ error: "Not found" }, { status: 404, headers: noStore });
+    // the answers stay hidden until the student has tried: no submit, no pictures with explanations
+    const { data: tried } = await admin.from("practice_attempts").select("id").eq("practice_set_id", exam.id).eq("student_id", studentId).limit(1);
+    if (!tried?.length) return NextResponse.json({ error: "Not found" }, { status: 404, headers: noStore });
+    questionIds = exam.questionIds;
+  }
+  if (!questionIds.length) return NextResponse.json({ error: "Not found" }, { status: 404, headers: noStore });
+  const allowed = imageKeysOf(await questionViews(admin, questionIds));
+  if (!allowed.has(key)) return NextResponse.json({ error: "Not found" }, { status: 404, headers: noStore });
+
+  try {
+    const obj = await r2Client.send(new GetObjectCommand({ Bucket: r2BucketName, Key: key }));
+    if (!obj.Body) return NextResponse.json({ error: "Not found" }, { status: 404, headers: noStore });
+    const bytes = await obj.Body.transformToByteArray();
+    const body = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    return new NextResponse(body, {
+      status: 200,
+      headers: {
+        "Content-Type": type,
+        "Content-Length": String(bytes.byteLength),
+        "Cache-Control": "private, max-age=86400, immutable",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  } catch (err: any) {
+    const missing = err?.name === "NoSuchKey" || err?.$metadata?.httpStatusCode === 404;
+    if (!missing) console.error("self exam image failed:", err?.message ?? err);
+    return NextResponse.json({ error: missing ? "Not found" : "Failed" }, { status: missing ? 404 : 500, headers: noStore });
+  }
+}

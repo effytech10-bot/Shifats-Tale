@@ -50,7 +50,7 @@ function Question({ q, base, no }: { q: QuestionView; base: string; no: number }
 }
 
 /** A marked self-exam sheet: score cards, then each question with the student's and the right answer. */
-export function SelfExamResult({ detail, imageBase }: { detail: AttemptDetail; imageBase: string }) {
+export function SelfExamResult({ detail, imageBase, who = "student" }: { detail: AttemptDetail; imageBase: string; who?: "student" | "teacher" }) {
   const { attempt, questions, exam } = detail;
   return (
     <div className="space-y-6">
@@ -109,7 +109,7 @@ export function SelfExamResult({ detail, imageBase }: { detail: AttemptDetail; i
                   </span>
                 )}
                 <span className="text-[15px] text-text">
-                  তোমার উত্তর: <b>{answerLabel(q.given)}</b>
+                  {who === "teacher" ? "ছাত্রের উত্তর" : "তোমার উত্তর"}: <b>{answerLabel(q.given)}</b>
                   {noKey ? " · এই প্রশ্নের উত্তর ব্যাংকে নেই, নম্বরে ধরা হয়নি" : <> · সঠিক উত্তর: <b className="text-success-ink">{OPTION_BN[q.correct]}</b></>}
                 </span>
               </div>

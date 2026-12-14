@@ -19,6 +19,7 @@ import {
 } from "../src/lib/practice/self-exam";
 import {
   SelfExamError,
+  attemptsOfStudent,
   listSelfExamsForStudent,
   selfExamForStudent,
   submitSelfExamAttempt,
@@ -297,4 +298,23 @@ test("a signed-in phone is the student until the token is ended", async () => {
   assert.strictEqual(await authenticateStudentApp(db, `Bearer ${generateStudentToken()}`, now), null, "an unknown token");
   db.rows("student_app_tokens")[0].revoked_at = now.toISOString();
   assert.strictEqual(await authenticateStudentApp(db, `Bearer ${token}`, now), null, "signed out");
+});
+
+test("the profile's self-exam tab lists only this student's sheets, newest first, with the exam's name", async () => {
+  const db = examDb();
+  db.seed("enrollments", [{ student_id: U(31), batch_id: U(20), status: "ACTIVE", batch: { id: U(20), name: "HSC 26 A" } }]);
+  const exam = (await selfExamForStudent(db, U(40), U(30), now))!;
+  await submitSelfExamAttempt(db, { exam, studentId: U(30), clientId: "scan-0001", answers: [0, 2, BLANK], source: "SCAN" });
+  await submitSelfExamAttempt(db, { exam, studentId: U(31), clientId: "scan-0002", answers: [0, 1, 2], source: "SCAN" });
+  const rows = db.rows("practice_attempts");
+  rows[0].submitted_at = "2026-12-14T08:00:00Z";
+  await submitSelfExamAttempt(db, { exam, studentId: U(30), clientId: "scan-0003", answers: [0, 1, 2], source: "SCAN" });
+
+  const mine = (await attemptsOfStudent(db, U(30)))!;
+  assert.deepStrictEqual(mine.map((a) => a.attemptNo), [2, 1], "newest first");
+  assert.ok(mine.every((a) => a.examId === U(40) && a.title === exam.title));
+  assert.deepStrictEqual([mine[0].score, mine[0].correct, mine[0].wrong, mine[0].blank], [3, 3, 0, 0]);
+  assert.deepStrictEqual([mine[1].correct, mine[1].wrong, mine[1].blank], [1, 1, 1]);
+  assert.strictEqual((await attemptsOfStudent(db, U(31)))!.length, 1, "another student's sheet is not shown");
+  assert.deepStrictEqual(await attemptsOfStudent(db, U(32)), [], "no sheets yet");
 });

@@ -340,3 +340,44 @@ export async function attemptDetail(db: Db, attemptId: string, studentId: string
     })),
   };
 }
+
+export interface StudentAttemptRow extends AttemptSummary {
+  examId: string;
+  title: string;
+  subject: string;
+  chapters: string;
+  questionCount: number;
+}
+
+/**
+ * Every self-exam sheet one student has submitted, newest first, with its exam's name. Kept apart
+ * from exam_results on purpose: these marks are practice and never count as a real result.
+ * Returns null when the self-exam SQL has not been run yet.
+ */
+export async function attemptsOfStudent(db: Db, studentId: string): Promise<StudentAttemptRow[] | null> {
+  const { data, error } = await db
+    .from("practice_attempts")
+    .select("id, practice_set_id, attempt_no, score, total_marks, correct_count, wrong_count, blank_count, submitted_at")
+    .eq("student_id", studentId)
+    .order("submitted_at", { ascending: false })
+    .limit(500);
+  if (isMissingTable(error)) return null;
+  if (error) throw new Error(`সেলফ পরীক্ষার নম্বর আনা যায়নি: ${error.message}`);
+  const rows = (data ?? []) as any[];
+  if (!rows.length) return [];
+  const ids = Array.from(new Set(rows.map((a) => a.practice_set_id))) as string[];
+  const { data: sets, error: setError } = await db.from("practice_sets").select("id, title, subject, chapters, question_count").in("id", ids);
+  if (setError) throw new Error(`সেলফ পরীক্ষার নাম আনা যায়নি: ${setError.message}`);
+  const byId = new Map<string, any>((sets ?? []).map((s: any) => [s.id, s]));
+  return rows.map((a) => {
+    const s = byId.get(a.practice_set_id);
+    return {
+      ...toAttempt(a),
+      examId: a.practice_set_id,
+      title: s?.title ?? "মুছে ফেলা সেলফ পরীক্ষা",
+      subject: s?.subject ?? "",
+      chapters: s?.chapters ?? "",
+      questionCount: Number(s?.question_count ?? 0),
+    };
+  });
+}

@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { resolveAuthenticatedDestination } from "@/lib/supabase/auth";
 import { DashboardPageHeader } from "@/components/dashboard/dashboard-page-header";
 import { StatusBadge } from "@/components/dashboard/status-badge";
-import { User, Phone, MapPin, Calendar, Mail, ShieldAlert, GraduationCap, School, HeartHandshake, Edit2 } from "lucide-react";
+import { User, Phone, MapPin, Calendar, Mail, ShieldAlert, GraduationCap, School, HeartHandshake, Edit2, Award, ClipboardCheck } from "lucide-react";
 
 export default async function StudentProfilePage() {
   const { profile, studentProfile } = await resolveAuthenticatedDestination();
@@ -212,6 +212,30 @@ export default async function StudentProfilePage() {
               </div>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Results: real exams and self exams are kept on separate tabs so the marks never mix */}
+      <div className="font-bengali bg-white p-6 rounded-2xl border border-border/40 shadow-sm space-y-4">
+        <div>
+          <h4 className="text-base font-bold text-primary">আমার ফলাফল</h4>
+          <p className="mt-1 text-sm font-normal text-muted">আসল পরীক্ষা আর সেলফ পরীক্ষার নম্বর আলাদা রাখা হয়, সেলফ পরীক্ষার নম্বর আসল ফলাফলে যোগ হয় না।</p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Link
+            href="/student/results"
+            className="flex min-h-12 items-center gap-3 rounded-xl border border-border/40 px-4 py-3 text-base font-semibold text-primary transition-colors hover:bg-slate-50"
+          >
+            <Award className="h-5 w-5" aria-hidden />
+            আসল পরীক্ষার ফলাফল
+          </Link>
+          <Link
+            href="/student/results?tab=self"
+            className="flex min-h-12 items-center gap-3 rounded-xl border border-border/40 px-4 py-3 text-base font-semibold text-primary transition-colors hover:bg-slate-50"
+          >
+            <ClipboardCheck className="h-5 w-5" aria-hidden />
+            সেলফ পরীক্ষার ফলাফল
+          </Link>
         </div>
       </div>
 

@@ -5,6 +5,7 @@
  * server, so a page can pass icons and data straight in.
  */
 import React from "react";
+import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import { bnMark, bnNum, chapterBand, type ChapterStat, type TrendPoint } from "@/lib/results/insights";
 
@@ -216,5 +217,31 @@ export function TrendChart({ points }: { points: TrendPoint[] }) {
         {points.map((p) => `${p.label} ${p.percent}%`).join(", ")}
       </figcaption>
     </figure>
+  );
+}
+
+/**
+ * Tabs that are links (?tab=...), so they work on the server and a tab can be shared or bookmarked.
+ * Underlined like the question-set tabs; 48px tall; scroll sideways on narrow phones.
+ */
+export function LinkTabs({ tabs, label }: { tabs: { href: string; label: string; count?: number; active: boolean }[]; label: string }) {
+  return (
+    <nav aria-label={label} className="-mx-1 flex gap-1 overflow-x-auto border-b border-line px-1">
+      {tabs.map((t) => (
+        <Link
+          key={t.href}
+          href={t.href}
+          aria-current={t.active ? "page" : undefined}
+          className={cx(
+            "relative inline-flex min-h-12 shrink-0 items-center gap-2 px-4 text-base font-semibold transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-primary",
+            t.active ? "text-primary" : "text-muted hover:text-text"
+          )}
+        >
+          {t.label}
+          {t.count !== undefined && <span className="rounded-full bg-sunken px-2 text-sm text-text">{bnNum(t.count)}</span>}
+          <span aria-hidden className={cx("absolute inset-x-2 -bottom-px h-[3px] rounded-full", t.active ? "bg-primary" : "bg-transparent")} />
+        </Link>
+      ))}
+    </nav>
   );
 }

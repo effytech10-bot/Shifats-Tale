@@ -10,6 +10,8 @@ import type { Draft } from "../lib/items";
 interface Props {
   draft: Draft;
   setDraft: React.Dispatch<React.SetStateAction<Draft | null>>;
+  /** creative questions: nothing to answer, only to look over before saving */
+  cq?: boolean;
   onBack: () => void;
   onSave: (items: BankItem[], thenGenerate: boolean) => Promise<void>;
 }
@@ -21,7 +23,7 @@ const KEY_MAP: Record<string, Exclude<Answer, "">> = {
   ক: "ক", খ: "খ", গ: "গ", ঘ: "ঘ",
 };
 
-export function AnswerView({ draft, setDraft, onBack, onSave }: Props) {
+export function AnswerView({ draft, setDraft, cq = false, onBack, onSave }: Props) {
   const [current, setCurrent] = useState(0);
   const [bulk, setBulk] = useState("");
   const [saving, setSaving] = useState(false);
@@ -49,7 +51,7 @@ export function AnswerView({ draft, setDraft, onBack, onSave }: Props) {
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
       // a dialog is open over the page
       if (document.querySelector("[data-modal]")) return;
-      const a = KEY_MAP[e.key.toLowerCase()];
+      const a = cq ? undefined : KEY_MAP[e.key.toLowerCase()];
       if (a && flat[current]) {
         e.preventDefault();
         setAnswer(flat[current].q.id, a);
@@ -65,7 +67,7 @@ export function AnswerView({ draft, setDraft, onBack, onSave }: Props) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current, flat]);
+  }, [current, flat, cq]);
 
   const applyBulk = () => {
     const letters = Array.from(bulk.toLowerCase())
@@ -88,7 +90,7 @@ export function AnswerView({ draft, setDraft, onBack, onSave }: Props) {
     }
   };
 
-  const allDone = answered === flat.length && flat.length > 0;
+  const allDone = cq ? flat.length > 0 : answered === flat.length && flat.length > 0;
   const pct = flat.length ? Math.round((answered / flat.length) * 100) : 0;
   const removing = flat.find((f) => f.q.id === confirmRemove) ?? null;
 
@@ -99,9 +101,15 @@ export function AnswerView({ draft, setDraft, onBack, onSave }: Props) {
         <Btn variant="ghost" icon={ArrowLeft} onClick={onBack}>
           বক্স ঠিক করায় ফেরো
         </Btn>
-        <StatusChip tone={allDone ? "success" : "warning"} icon={allDone ? CheckCircle2 : AlertTriangle}>
-          উত্তর দেওয়া হয়েছে {toBn(answered)}/{toBn(flat.length)}
-        </StatusChip>
+        {cq ? (
+          <StatusChip tone="success" icon={CheckCircle2}>
+            সৃজনশীল প্রশ্ন {toBn(flat.length)}টা
+          </StatusChip>
+        ) : (
+          <StatusChip tone={allDone ? "success" : "warning"} icon={allDone ? CheckCircle2 : AlertTriangle}>
+            উত্তর দেওয়া হয়েছে {toBn(answered)}/{toBn(flat.length)}
+          </StatusChip>
+        )}
       </div>
 
       {draft.warnings.length > 0 && (
@@ -153,6 +161,18 @@ export function AnswerView({ draft, setDraft, onBack, onSave }: Props) {
                         </div>
                       </div>
                       <div className="flex shrink-0 flex-wrap items-center gap-2 md:flex-col md:items-end">
+                        {cq ? (
+                          <IconBtn
+                            icon={Trash2}
+                            label={`${toBn(i + 1)} নং প্রশ্নটা বাদ দাও`}
+                            danger
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setConfirmRemove(q.id);
+                            }}
+                          />
+                        ) : (
+                        <>
                         <div role="radiogroup" aria-label={`${toBn(i + 1)} নং প্রশ্নের উত্তর`} className="flex gap-2">
                           {OPTIONS.map((o) => {
                             const on = q.answer === o;
@@ -189,6 +209,8 @@ export function AnswerView({ draft, setDraft, onBack, onSave }: Props) {
                             }}
                           />
                         </div>
+                        </>
+                        )}
                       </div>
                     </div>
                   );
@@ -198,6 +220,17 @@ export function AnswerView({ draft, setDraft, onBack, onSave }: Props) {
           ))}
         </div>
         <aside className="space-y-3 xl:sticky xl:top-4 xl:self-start">
+          {cq ? (
+            <Card className="space-y-2 p-4 text-[15px] leading-relaxed text-muted">
+              <p className="flex items-center gap-2 text-base font-bold text-text">
+                <ListChecks className="h-5 w-5 text-primary" aria-hidden /> কী দেখে নেবে
+              </p>
+              <p>সৃজনশীল প্রশ্নে উত্তর বসাতে হয় না। প্রতিটা প্রশ্নে উদ্দীপক, চিত্র আর ক-খ-গ-ঘ সব এসেছে কিনা দেখে নাও।</p>
+              <p>কিছু বাদ পড়লে &ldquo;বক্স ঠিক করায় ফেরো&rdquo; চেপে বক্স বড় করো, তারপর আবার কাটো।</p>
+              <p>ব্যাংকে প্রশ্নগুলো সৃজনশীল হিসেবে উঠবে। অধ্যায় দেওয়া থাকলে সাথে সাথে প্রস্তুত হবে।</p>
+            </Card>
+          ) : (
+          <>
           <Card className="space-y-2 p-4 text-[15px] leading-relaxed text-muted">
             <p className="flex items-center gap-2 text-base font-bold text-text">
               <Keyboard className="h-5 w-5 text-primary" aria-hidden /> তাড়াতাড়ি উত্তর দেওয়ার উপায়
@@ -212,12 +245,17 @@ export function AnswerView({ draft, setDraft, onBack, onSave }: Props) {
               বসিয়ে দাও
             </Btn>
           </Card>
+          </>
+          )}
         </aside>
       </div>
 
       {/* save */}
       <div className="sticky bottom-0 z-20 -mx-4 border-t border-line bg-card/95 px-4 py-3 shadow-sheet backdrop-blur sm:mx-0 sm:rounded-2xl sm:border">
         <div className="flex flex-wrap items-center gap-3">
+          {cq ? (
+            <p className="min-w-40 flex-1 text-[15px] font-semibold text-text">সব ঠিক থাকলে {toBn(flat.length)}টা প্রশ্ন ব্যাংকে তোলো</p>
+          ) : (
           <div className="min-w-40 flex-1">
             <p className="text-[15px] font-semibold text-text">
               {allDone ? "সব প্রশ্নের উত্তর দেওয়া হয়ে গেছে" : `আরও ${toBn(flat.length - answered)}টার উত্তর বাকি`}
@@ -226,12 +264,16 @@ export function AnswerView({ draft, setDraft, onBack, onSave }: Props) {
               <div className={cx("h-full rounded-full transition-[width] duration-300 ease-out", allDone ? "bg-success" : "bg-primary")} style={{ width: `${pct}%` }} />
             </div>
           </div>
-          <Btn icon={Save} busy={saving} onClick={() => void save(false)}>
+          )}
+          {/* the set generator takes MCQ only for now, so a creative question is saved to the bank */}
+          <Btn variant={cq ? "primary" : undefined} icon={Save} busy={saving} disabled={!flat.length} onClick={() => void save(false)}>
             ব্যাংকে সেভ করো
           </Btn>
-          <Btn variant="primary" icon={Shuffle} disabled={saving} onClick={() => void save(true)}>
-            সেভ করে সেট বানাও
-          </Btn>
+          {!cq && (
+            <Btn variant="primary" icon={Shuffle} disabled={saving} onClick={() => void save(true)}>
+              সেভ করে সেট বানাও
+            </Btn>
+          )}
         </div>
       </div>
 

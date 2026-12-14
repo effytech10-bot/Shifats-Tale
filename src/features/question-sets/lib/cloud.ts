@@ -109,7 +109,7 @@ export interface CloudSaveMeta {
   sourceName: string;
   origin: "UPLOAD" | "IMPORT";
   pageCount: number | null;
-  qtype: "MCQ" | "MCQ_MULTI";
+  qtype: "MCQ" | "MCQ_MULTI" | "CQ";
   placement: SaveItemsInput["placement"];
   labels: SaveItemsInput["labels"];
 }

@@ -21,6 +21,8 @@ export interface Box {
   col: number;
   /** for a question on a paper with solutions: the answer its "উত্তর:" line gives */
   answer?: Answer;
+  /** for a creative question's paper: a picture printed before a question's number, which goes with that next question */
+  cqNext?: boolean;
 }
 
 export interface PageDoc {
@@ -31,6 +33,8 @@ export interface PageDoc {
   cols: [number, number][];
   boxes: Box[];
   skew: number;
+  /** the boxes detection first found, kept so the page can be laid out again for another question type */
+  detected?: Box[];
 }
 
 /** A cropped image. Sizes are in source-page pixels; pageWidth gives the physical scale (A4 width). */

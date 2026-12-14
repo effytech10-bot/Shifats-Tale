@@ -8,6 +8,7 @@ import type { Box, PageDoc, Part } from "./types";
 import { cropGray, refineBoxes } from "./crop";
 import type { GrayBuf } from "./options";
 import { answerMarks, takeOutSolutions, type TextItem } from "./solution";
+import { cqBoxes, isCqPaper, type CqResult } from "./cq";
 
 export const DETECT_WIDTH = 1500; // detection runs at this canonical width (tuned on real scans)
 
@@ -100,6 +101,37 @@ export function applySolutions(pages: PageDoc[]): { answerLines: number; answere
   if (drop.size) for (const p of pages) p.boxes = p.boxes.filter((b) => !drop.has(b.id));
   const answered = pages.reduce((n, p) => n + p.boxes.filter((b) => b.type === "question" && b.answer).length, 0);
   return { answerLines, answered };
+}
+
+/** True when the pages read as a creative-question (সৃজনশীল) paper: a CQ heading and ক–ঘ parts under numbers. */
+export function looksLikeCq(pages: PageDoc[]): boolean {
+  return isCqPaper(pages.map((p) => ({ cols: p.cols, text: pageText(p.canvas), w: p.canvas.width })));
+}
+
+/** Put back the boxes detection first found (fresh ids), e.g. when the question type changes. */
+export function resetBoxes(pages: PageDoc[]): void {
+  for (const p of pages) if (p.detected) p.boxes = p.detected.map((b) => ({ ...b, id: newId("box") }));
+}
+
+/**
+ * Lay the pages out as creative questions: one box per number with its stem and ক–ঘ, the paper's
+ * header and any solutions left out, and a picture printed before a number that asks for it
+ * marked to go with that question. Changes the pages' boxes in place.
+ */
+export function applyCq(pages: PageDoc[]): CqResult {
+  const res = cqBoxes(
+    pages.map((p) => ({
+      w: p.canvas.width,
+      h: p.canvas.height,
+      cols: p.cols,
+      boxes: p.detected ?? p.boxes,
+      text: pageText(p.canvas),
+      gray: pageGray(p.canvas),
+    })),
+    newId,
+  );
+  pages.forEach((p, i) => (p.boxes = res.boxes[i]));
+  return res;
 }
 
 export async function loadFileAsCanvases(file: File): Promise<HTMLCanvasElement[]> {

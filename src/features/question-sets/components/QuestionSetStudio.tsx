@@ -51,7 +51,7 @@ export function QuestionSetStudio({ initialTab = "bank" }: { initialTab?: Tab })
   const crop = async () => {
     setCropping(true);
     await new Promise((r) => setTimeout(r, 30));
-    const d = await buildDraft(pages, { ...placementNames(taxonomy, meta.placement), source: meta.source || "প্রশ্নপত্র" }).finally(() => setCropping(false));
+    const d = await buildDraft(pages, { ...placementNames(taxonomy, meta.placement), source: meta.source || "প্রশ্নপত্র" }, { cq: meta.qtype === "CQ" }).finally(() => setCropping(false));
     // keep answers already given for the same question numbers when re-cropping
     if (draft) {
       const prev = draft.items.flatMap((it) => it.questions);
@@ -84,7 +84,8 @@ export function QuestionSetStudio({ initialTab = "bank" }: { initialTab?: Tab })
       );
       const drafts = res.questionCount - res.readyCount;
       toast.success(
-        `${toBn(res.questionCount)}টা প্রশ্ন ব্যাংকে উঠেছে।` + (drafts > 0 ? ` ${toBn(drafts)}টা খসড়া আছে, উত্তর বা অধ্যায় দিলে প্রস্তুত হবে।` : ""),
+        `${toBn(res.questionCount)}টা ${meta.qtype === "CQ" ? "সৃজনশীল " : ""}প্রশ্ন ব্যাংকে উঠেছে।` +
+          (drafts > 0 ? ` ${toBn(drafts)}টা খসড়া আছে, ${meta.qtype === "CQ" ? "অধ্যায়" : "উত্তর বা অধ্যায়"} দিলে প্রস্তুত হবে।` : ""),
         { id: toastId, duration: 6000 }
       );
     } catch (err) {
@@ -136,18 +137,18 @@ export function QuestionSetStudio({ initialTab = "bank" }: { initialTab?: Tab })
               if (v === "generate") scrollToTop();
             }}
           />
-          {view === "upload" && <UploadSteps at={tab === "answer" ? 1 : 0} canAnswer={!!draft} onGo={(i) => setTab(i ? "answer" : "extract")} />}
+          {view === "upload" && <UploadSteps at={tab === "answer" ? 1 : 0} canAnswer={!!draft} cq={meta.qtype === "CQ"} onGo={(i) => setTab(i ? "answer" : "extract")} />}
         </header>
       )}
       {cropping && (
         <Notice tone="info">
           <span aria-live="polite" className="flex items-center gap-2">
-            <Loader2 className="h-5 w-5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden /> প্রশ্নগুলো কাটছি আর প্রতিটার ক-খ-গ-ঘ খুঁজছি...
+            <Loader2 className="h-5 w-5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden /> {meta.qtype === "CQ" ? "সৃজনশীল প্রশ্নগুলো কাটছি..." : "প্রশ্নগুলো কাটছি আর প্রতিটার ক-খ-গ-ঘ খুঁজছি..."}
           </span>
         </Notice>
       )}
       {tab === "extract" && <ExtractView pages={pages} setPages={setPages} meta={meta} setMeta={setMeta} taxonomy={taxonomy} reloadTaxonomy={reloadTaxonomy} onCrop={crop} />}
-      {tab === "answer" && draft && <AnswerView draft={draft} setDraft={setDraft} onBack={() => setTab("extract")} onSave={save} />}
+      {tab === "answer" && draft && <AnswerView draft={draft} setDraft={setDraft} cq={meta.qtype === "CQ"} onBack={() => setTab("extract")} onSave={save} />}
       {tab === "bank" && (
         <BankView
           refreshKey={bankKey}
@@ -179,9 +180,9 @@ export function QuestionSetStudio({ initialTab = "bank" }: { initialTab?: Tab })
   );
 }
 
-/** The two steps of an upload: mark the boxes, then give the answers. */
-function UploadSteps({ at, canAnswer, onGo }: { at: number; canAnswer: boolean; onGo: (i: number) => void }) {
-  const steps = ["প্রশ্ন কাটা", "উত্তর দেওয়া"];
+/** The two steps of an upload: mark the boxes, then give the answers (a creative question has none: look it over). */
+function UploadSteps({ at, canAnswer, cq, onGo }: { at: number; canAnswer: boolean; cq: boolean; onGo: (i: number) => void }) {
+  const steps = ["প্রশ্ন কাটা", cq ? "দেখে নেওয়া" : "উত্তর দেওয়া"];
   return (
     <ol className="flex flex-wrap items-center gap-2" aria-label="আপলোডের ধাপ">
       {steps.map((label, i) => {

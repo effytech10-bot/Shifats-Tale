@@ -3,7 +3,7 @@ import React from "react";
 import PrivacyContact from "./PrivacyContact";
 
 // Privacy policy of the "OMR স্ক্যানার" Android app (Google Play package
-// com.omrscanner.omr_scanner). Google Play links to this page, so keep the
+// com.effytech.omrscanner). Google Play links to this page, so keep the
 // address stable and update it whenever the app starts collecting or sending
 // something new (see the app repo's CLAUDE.md, "Google Play").
 export const metadata: Metadata = {
@@ -32,7 +32,7 @@ export default function OmrScannerPrivacyPage() {
           <h1 className="text-3xl font-bold text-primary">OMR স্ক্যানার অ্যাপের প্রাইভেসি পলিসি</h1>
           <p className="text-muted">শেষ বদল: {UPDATED}</p>
           <p>
-            এই পলিসি Android অ্যাপ &quot;OMR স্ক্যানার&quot; (Google Play-তে <code>com.omrscanner.omr_scanner</code>)-এর জন্য।
+            এই পলিসি Android অ্যাপ &quot;OMR স্ক্যানার&quot; (Google Play-তে <code>com.effytech.omrscanner</code>)-এর জন্য।
             অ্যাপটা দিয়ে শিক্ষকরা OMR শিট, প্রশ্নপত্র, সৃজনশীলের নম্বরের স্ট্রিপ আর হাতে লেখা নম্বরের স্টিকার স্ক্যান করেন, আর ছাত্ররা নিজের পরীক্ষার
             উত্তরপত্র স্ক্যান করে ফল দেখে। এখানে লেখা আছে অ্যাপ কী তথ্য নেয়, কেন নেয়, কার কাছে যায় আর কীভাবে মোছা যায়।
           </p>
@@ -123,7 +123,7 @@ export default function OmrScannerPrivacyPage() {
           <h2 className="text-2xl font-bold text-primary">Privacy Policy: OMR স্ক্যানার (English)</h2>
           <p className="text-muted">Last updated: {UPDATED_EN}</p>
           <p>
-            This policy covers the Android app &quot;OMR স্ক্যানার&quot; (Google Play package <code>com.omrscanner.omr_scanner</code>), used by teachers to scan
+            This policy covers the Android app &quot;OMR স্ক্যানার&quot; (Google Play package <code>com.effytech.omrscanner</code>), used by teachers to scan
             OMR sheets, question papers, written-exam mark strips and handwritten mark stickers, and by students to scan their own answer sheets.
           </p>
           <ul className="list-disc pl-6 space-y-2">

@@ -205,13 +205,14 @@ export function BankView({ refreshKey, taxonomy, reloadTaxonomy, onUse, onPracti
   };
 
   const pickForPaper = () => {
-    const { items, skipped } = cardsToItems(selCards, taxonomy);
+    // creative questions come too: the generator prints them in a section of their own
+    const { items, skipped } = cardsToItems(selCards, taxonomy, { cq: true });
     if (!items.length) {
-      toast.error("বাছাই করা প্রশ্নের কোনোটা কাগজে বসানো যায় না। কাগজে এখন শুধু ছবিসহ MCQ বসে।");
+      toast.error("বাছাই করা প্রশ্নের কোনোটা কাগজে বসানো যায় না। কাগজে বসে ছবিসহ MCQ, আর ছবি বা লেখাসহ সৃজনশীল।");
       return;
     }
-    if (skipped) toast(`${toBn(skipped)}টা প্রশ্ন বাদ গেল: সৃজনশীল আর ছবি ছাড়া প্রশ্ন এখনো কাগজে বসে না।`, { icon: "ℹ️", duration: 6000 });
-    const noAnswer = items.flatMap((i) => i.questions).filter((q) => !q.answer).length;
+    if (skipped) toast(`${toBn(skipped)}টা প্রশ্ন বাদ গেল: ছবি বা লেখা ছাড়া প্রশ্ন কাগজে বসে না।`, { icon: "ℹ️", duration: 6000 });
+    const noAnswer = items.filter((i) => !i.cq).flatMap((i) => i.questions).filter((q) => !q.answer).length;
     if (noAnswer) toast(`${toBn(noAnswer)}টা প্রশ্নের উত্তর দেওয়া নেই, উত্তরপত্রে ফাঁকা থাকবে।`, { icon: "⚠️", duration: 6000 });
     onUse(items);
   };

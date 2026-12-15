@@ -2,7 +2,7 @@ import React from "react";
 import { notFound, redirect } from "next/navigation";
 import { resolveAuthenticatedDestination } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
-import { DashboardPageHeader } from "@/components/dashboard/dashboard-page-header";
+import { btnCls } from "@/components/results/result-ui";
 import { ResultsManager } from "./results-manager";
 import { loadOmrResultContext, toResultRecord } from "@/lib/exams/omr-result-context";
 import { ArrowLeft } from "lucide-react";
@@ -95,21 +95,18 @@ export default async function ExamResultsEntryPage({ params }: PageProps) {
 
 
   return (
-    <div className="space-y-8">
-      <div className="space-y-4">
-        <Link
-          href="/teacher/exams"
-          className="inline-flex items-center gap-2 text-primary hover:text-primary-dark transition-colors font-bold text-xs"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back to Examinations
+    <div className="mx-auto max-w-6xl space-y-4">
+      <div className="font-bengali flex flex-wrap items-center justify-between gap-2">
+        <Link href="/teacher/exams" className={btnCls("ghost")}>
+          <ArrowLeft className="h-5 w-5" aria-hidden />
+          সব পরীক্ষা
         </Link>
-        <DashboardPageHeader
-          title={`Results Sheet: ${exam.name}`}
-          description={`Record obtained marks, grades, and remarks for student batch: ${exam.batches?.name} (${exam.batches?.code}).`}
-        />
+        <p className="text-sm text-muted">
+          {exam.batches?.name ? `ব্যাচ: ${exam.batches.name}` : null}
+          {exam.batches?.code ? ` (${exam.batches.code})` : null}
+        </p>
       </div>
-      
+
       <ResultsManager
         examId={examId}
         exam={exam as any}

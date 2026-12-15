@@ -2,6 +2,7 @@
 /**
  * Step 1: which questions go on the paper. Picked by hand from the bank, or by rule
  * (so many from each chapter in a mix of difficulty, at random from the "ready" questions).
+ * MCQ and creative (সৃজনশীল) questions are picked one type at a time; both can go on one paper.
  */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
@@ -22,6 +23,7 @@ import {
   type Difficulty,
   type Taxonomy,
 } from "@/lib/question-bank/model";
+import { MAX_CQ_QUESTIONS, cqMarksOf, splitItems } from "@/lib/question-sets/cq";
 import {
   LEVELS,
   MAX_OMR_QUESTIONS,
@@ -54,6 +56,9 @@ export function shortDate(iso: string | null): string {
 }
 
 const qCount = (items: BankItem[]) => items.reduce((s, it) => s + it.questions.length, 0);
+type PickType = "MCQ" | "CQ";
+/** The bank card an item came from (a creative question of a card with several gets "<card>:<question>"). */
+const cardIdOf = (itemId: string) => itemId.split(":")[0];
 
 /** The difficulty and chapter of each question on these cards, for the summary at the side. */
 function metaOf(cards: BankCard[], taxonomy: Taxonomy | null): Record<string, QMeta> {
@@ -68,6 +73,7 @@ function metaOf(cards: BankCard[], taxonomy: Taxonomy | null): Record<string, QM
 
 export function PickStep({ items, qmeta, taxonomy, recent, onChange, onNext }: Props) {
   const [mode, setMode] = useState<"manual" | "auto">("manual");
+  const [qtype, setQtype] = useState<PickType>("MCQ");
   const classes = useMemo(() => sortNodes(taxonomy?.classes ?? []), [taxonomy]);
   const [classId, setClassId] = useState<string | null>(null);
   const [subjectId, setSubjectId] = useState<string | null>(null);
@@ -87,12 +93,12 @@ export function PickStep({ items, qmeta, taxonomy, recent, onChange, onNext }: P
     } else if (taxonomy.classes[0]) setClassId(sortNodes(taxonomy.classes)[0].id);
   }, [taxonomy, classId, qmeta]);
 
-  const selectedIds = useMemo(() => new Set(items.map((i) => i.id)), [items]);
+  const selectedIds = useMemo(() => new Set(items.map((i) => cardIdOf(i.id))), [items]);
   const add = useCallback(
     (cards: BankCard[]) => {
       const fresh = cards.filter((c) => !selectedIds.has(c.id));
-      const { items: next, skipped } = cardsToItems(fresh, taxonomy);
-      if (skipped) toast(`${bn(skipped)}টা প্রশ্নের ছবি নেই বা সৃজনশীল, তাই কাগজে নেওয়া গেল না।`);
+      const { items: next, skipped } = cardsToItems(fresh, taxonomy, { cq: true });
+      if (skipped) toast(`${bn(skipped)}টা প্রশ্নের ছবি বা লেখা নেই, তাই কাগজে নেওয়া গেল না।`);
       onChange([...items, ...next], { ...qmeta, ...metaOf(fresh, taxonomy) });
     },
     [items, qmeta, onChange, selectedIds, taxonomy]
@@ -100,18 +106,29 @@ export function PickStep({ items, qmeta, taxonomy, recent, onChange, onNext }: P
   const remove = (ids: string[]) => {
     const drop = new Set(ids);
     onChange(
-      items.filter((i) => !drop.has(i.id)),
+      items.filter((i) => !drop.has(cardIdOf(i.id))),
       qmeta
     );
   };
 
-  const total = qCount(items);
-  const unanswered = items.reduce((s, it) => s + it.questions.filter((q) => !q.answer).length, 0);
+  const parts = splitItems(items);
+  const total = qCount(parts.mcq);
+  const cqTotal = qCount(parts.cq);
+  const unanswered = parts.mcq.reduce((s, it) => s + it.questions.filter((q) => !q.answer).length, 0);
 
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="min-w-0 space-y-4">
-        <div className="max-w-md">
+        <div className="grid max-w-2xl gap-3 sm:grid-cols-2">
+          <Segmented
+            label="প্রশ্নের ধরন"
+            value={qtype}
+            onChange={setQtype}
+            options={[
+              { value: "MCQ", label: "MCQ" },
+              { value: "CQ", label: "সৃজনশীল" },
+            ]}
+          />
           <Segmented
             label="কীভাবে বাছাই করবেন"
             value={mode}
@@ -168,7 +185,8 @@ export function PickStep({ items, qmeta, taxonomy, recent, onChange, onNext }: P
         </Card>
         {mode === "manual" ? (
           <ManualPick
-            key={`${classId}-${subjectId}`}
+            key={`${classId}-${subjectId}-${qtype}`}
+            qtype={qtype}
             classId={classId}
             subjectId={subjectId}
             chapterId={chapterId}
@@ -180,16 +198,21 @@ export function PickStep({ items, qmeta, taxonomy, recent, onChange, onNext }: P
           />
         ) : (
           <AutoPick
-            key={`${classId}-${subjectId}`}
+            key={`${classId}-${subjectId}-${qtype}`}
+            qtype={qtype}
             classId={classId}
             subjectId={subjectId}
             chapters={chapters}
             recent={recent}
             onPicked={(cards, short) => {
-              const { items: next, skipped } = cardsToItems(cards, taxonomy);
-              onChange(next, metaOf(cards, taxonomy));
-              const n = qCount(next);
-              toast.success(`${bn(n)}টা প্রশ্ন বাছাই হয়েছে।${short ? ` ব্যাংকে কম থাকায় ${bn(short)}টা কম এসেছে।` : ""}${skipped ? ` ${bn(skipped)}টা ছবি না থাকায় বাদ গেছে।` : ""}`);
+              const { items: next, skipped } = cardsToItems(cards, taxonomy, { cq: true });
+              // the rules pick one type: questions of the other type already chosen stay
+              const keep = qtype === "CQ" ? parts.mcq : parts.cq;
+              const picked = next.filter((it) => (qtype === "CQ") === !!it.cq);
+              onChange([...keep, ...picked], { ...qmeta, ...metaOf(cards, taxonomy) });
+              const n = qCount(picked);
+              const what = qtype === "CQ" ? "সৃজনশীল প্রশ্ন" : "প্রশ্ন";
+              toast.success(`${bn(n)}টা ${what} বাছাই হয়েছে।${short ? ` ব্যাংকে কম থাকায় ${bn(short)}টা কম এসেছে।` : ""}${skipped ? ` ${bn(skipped)}টা ছবি না থাকায় বাদ গেছে।` : ""}`);
               setMode("manual");
             }}
           />
@@ -197,7 +220,7 @@ export function PickStep({ items, qmeta, taxonomy, recent, onChange, onNext }: P
       </div>
 
       <aside className="lg:sticky lg:top-4 lg:self-start">
-        <PickSummary items={items} qmeta={qmeta} total={total} unanswered={unanswered} onNext={onNext} onClear={() => onChange([], {})} />
+        <PickSummary items={parts.mcq} qmeta={qmeta} total={total} cqTotal={cqTotal} unanswered={unanswered} onNext={onNext} onClear={() => onChange([], {})} />
       </aside>
     </div>
   );
@@ -207,6 +230,7 @@ function PickSummary({
   items,
   qmeta,
   total,
+  cqTotal,
   unanswered,
   onNext,
   onClear,
@@ -214,6 +238,7 @@ function PickSummary({
   items: BankItem[];
   qmeta: Record<string, QMeta>;
   total: number;
+  cqTotal: number;
   unanswered: number;
   onNext: () => void;
   onClear: () => void;
@@ -233,10 +258,18 @@ function PickSummary({
     <Card className="space-y-4 p-5">
       <div>
         <p className="text-sm font-semibold text-muted">কাগজে যাবে</p>
-        <p className="text-3xl font-bold text-text">{bn(total)}টা প্রশ্ন</p>
+        <p className="text-3xl font-bold text-text">{bn(total)}টা MCQ</p>
+        {cqTotal > 0 && <p className="text-xl font-bold text-text">+ {bn(cqTotal)}টা সৃজনশীল</p>}
       </div>
-      {total === 0 ? (
+      {cqTotal > MAX_CQ_QUESTIONS && (
+        <Notice tone="warning" icon={AlertTriangle}>
+          একটা কাগজে সর্বোচ্চ {bn(MAX_CQ_QUESTIONS)}টা সৃজনশীল প্রশ্ন রাখা ভালো, এখন {bn(cqTotal)}টা। কিছু বাদ দিন।
+        </Notice>
+      )}
+      {total === 0 && cqTotal === 0 ? (
         <p className="text-[15px] text-muted">বাঁ দিকের তালিকা থেকে প্রশ্নে চাপ দিন, বা নিয়ম দিয়ে অটো বাছাই করুন।</p>
+      ) : total === 0 ? (
+        <p className="text-[15px] text-muted">শুধু সৃজনশীল প্রশ্ন: একটা প্রশ্নপত্র প্রিন্ট হবে, OMR লাগবে না। MCQ যোগ করতে উপরে “MCQ” বাছুন।</p>
       ) : (
         <>
           <ul className="space-y-2">
@@ -274,17 +307,17 @@ function PickSummary({
         </>
       )}
       <div className="space-y-2">
-        <Btn variant="primary" className="w-full" icon={ArrowRight} disabled={total === 0} onClick={onNext}>
+        <Btn variant="primary" className="w-full" icon={ArrowRight} disabled={total + cqTotal === 0 || cqTotal > MAX_CQ_QUESTIONS} onClick={onNext}>
           এগুলো দিয়ে কাগজ সাজাও
         </Btn>
-        {total > 0 && (
+        {total + cqTotal > 0 && (
           <Btn variant="ghost" className="w-full" icon={Trash2} onClick={() => setConfirmClear(true)}>
             বাছাই মুছে দাও
           </Btn>
         )}
         <ConfirmDialog
           open={confirmClear}
-          title={`${bn(total)}টা প্রশ্নের বাছাই মুছবেন?`}
+          title={`${bn(total + cqTotal)}টা প্রশ্নের বাছাই মুছবেন?`}
           confirm="বাছাই মুছুন"
           danger
           onCancel={() => setConfirmClear(false)}
@@ -305,6 +338,7 @@ function PickSummary({
 type DiffFilter = Difficulty | "BOARD" | null;
 
 function ManualPick({
+  qtype,
   classId,
   subjectId,
   chapterId,
@@ -314,6 +348,7 @@ function ManualPick({
   onAdd,
   onRemove,
 }: {
+  qtype: PickType;
   classId: string | null;
   subjectId: string | null;
   chapterId: string | null;
@@ -347,7 +382,7 @@ function ManualPick({
         classId,
         subjectId,
         chapterId,
-        qtype: "MCQ",
+        qtype,
         difficulty: diff && diff !== "BOARD" ? diff : null,
         tag: diff === "BOARD" ? "বোর্ড" : null,
         search,
@@ -363,7 +398,7 @@ function ManualPick({
       setHasMore(r.data.hasMore);
       setPage(p);
     },
-    [classId, subjectId, chapterId, diff, search]
+    [qtype, classId, subjectId, chapterId, diff, search]
   );
   useEffect(() => {
     setCards(null);
@@ -423,7 +458,7 @@ function ManualPick({
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-lg font-bold text-text">
-              {chapter ? `${chapter.name} অধ্যায়ের প্রশ্ন` : "এই বিষয়ের প্রশ্ন"}
+              {chapter ? `${chapter.name} অধ্যায়ের ${qtype === "CQ" ? "সৃজনশীল " : ""}প্রশ্ন` : qtype === "CQ" ? "এই বিষয়ের সৃজনশীল প্রশ্ন" : "এই বিষয়ের প্রশ্ন"}
               {chapter ? ` (${bn(chapter.questionCount)})` : ""}
             </h3>
             {shown.length > 0 && (
@@ -433,7 +468,13 @@ function ManualPick({
             )}
           </div>
           {shown.length === 0 ? (
-            <EmptyList text="এই ছাঁকনিতে কোনো প্রশ্ন নেই। কঠিনতা বা খোঁজার লেখা বদলে দেখুন।" />
+            <EmptyList
+              text={
+                qtype === "CQ" && !search && !diff
+                  ? "এখানে এখনো কোনো সৃজনশীল প্রশ্ন নেই। প্রশ্ন ব্যাংকে সৃজনশীল প্রশ্নপত্র কেটে বা লিখে তুলুন।"
+                  : "এই ছাঁকনিতে কোনো প্রশ্ন নেই। কঠিনতা বা খোঁজার লেখা বদলে দেখুন।"
+              }
+            />
           ) : (
             <ul className="space-y-3">
               {shown.map((c) => (
@@ -524,12 +565,29 @@ function PickCard({ card, recent, on, onToggle }: { card: BankCard; recent: Rece
 }
 
 function QuestionLine({ q }: { q: BankQuestion }) {
+  const cq = q.qtype === "CQ";
   return (
     <span className="block space-y-1.5">
-      {q.parts.length ? q.parts.map((p, i) => <PartImage key={i} part={p} />) : <span className="block text-[15px] text-text">{q.questionText}</span>}
+      {q.parts.length ? (
+        q.parts.map((p, i) => <PartImage key={i} part={p} />)
+      ) : (
+        <span className="block space-y-1 text-[15px] text-text">
+          {q.questionText && <span className="block whitespace-pre-line">{q.questionText}</span>}
+          {cq &&
+            q.cqParts
+              .filter((p) => p.text)
+              .map((p) => (
+                <span key={p.label} className="block">
+                  {p.label}. {p.text} <span className="text-muted">({bn(p.marks)})</span>
+                </span>
+              ))}
+        </span>
+      )}
       <span className="flex flex-wrap items-center gap-2 text-sm">
         {q.difficulty && <span className="rounded-full bg-sunken px-2.5 py-0.5 font-medium text-text">{DIFFICULTY_LABEL[q.difficulty]}</span>}
-        {q.answer !== null ? (
+        {cq ? (
+          <span className="rounded-full bg-primary-soft px-2.5 py-0.5 font-semibold text-primary">সৃজনশীল · মান {bn(cqMarksOf(q.cqParts))}</span>
+        ) : q.answer !== null ? (
           <span className="font-semibold text-success-ink">উত্তর: {ANSWER_LETTERS[q.answer]}</span>
         ) : (
           <span className="font-semibold text-warning-ink">উত্তর দেওয়া নেই</span>
@@ -543,12 +601,14 @@ function QuestionLine({ q }: { q: BankQuestion }) {
 // ---------------------------------------------------------------------------
 
 function AutoPick({
+  qtype,
   classId,
   subjectId,
   chapters,
   recent,
   onPicked,
 }: {
+  qtype: PickType;
   classId: string | null;
   subjectId: string | null;
   chapters: ReturnType<typeof sortNodes>;
@@ -565,10 +625,10 @@ function AutoPick({
     if (!subjectId) return;
     setError(null);
     setPool(null);
-    const r = await generatorPoolAction({ classId, subjectId });
+    const r = await generatorPoolAction({ classId, subjectId, qtype });
     if (!r.success) return setError(r.message);
     setPool(r.data.pool.map((p) => ({ ...p, recent: !!r.data.recent[p.id] || !!recent[p.id] })));
-  }, [classId, subjectId, recent]);
+  }, [qtype, classId, subjectId, recent]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -614,11 +674,17 @@ function AutoPick({
   return (
     <Card className="space-y-4 p-5">
       <div>
-        <h3 className="text-lg font-bold text-text">কোন অধ্যায় থেকে কয়টা</h3>
+        <h3 className="text-lg font-bold text-text">কোন অধ্যায় থেকে কয়টা{qtype === "CQ" ? " সৃজনশীল" : ""}</h3>
         <p className="text-[15px] text-muted">শুধু “প্রস্তুত” প্রশ্ন থেকে এলোমেলো করে নেবে। পরে যেকোনোটা বদলাতে পারবেন।</p>
       </div>
       {rows.length === 0 ? (
-        <EmptyList text="এই বিষয়ে এখনো কোনো প্রস্তুত প্রশ্ন নেই। প্রশ্ন ব্যাংকে উত্তর আর অধ্যায় দিলে প্রশ্ন প্রস্তুত হয়।" />
+        <EmptyList
+          text={
+            qtype === "CQ"
+              ? "এই বিষয়ে এখনো কোনো প্রস্তুত সৃজনশীল প্রশ্ন নেই। প্রশ্ন ব্যাংকে অধ্যায় দিলে সৃজনশীল প্রশ্ন প্রস্তুত হয়।"
+              : "এই বিষয়ে এখনো কোনো প্রস্তুত প্রশ্ন নেই। প্রশ্ন ব্যাংকে উত্তর আর অধ্যায় দিলে প্রশ্ন প্রস্তুত হয়।"
+          }
+        />
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[520px] text-left text-[15px]">
@@ -679,7 +745,7 @@ function AutoPick({
         </div>
       </div>
       <Btn variant="primary" icon={Shuffle} busy={busy} disabled={wanted === 0} onClick={pick}>
-        {bn(wanted)}টা প্রশ্ন বাছাই করো
+        {bn(wanted)}টা {qtype === "CQ" ? "সৃজনশীল " : ""}প্রশ্ন বাছাই করো
       </Btn>
     </Card>
   );

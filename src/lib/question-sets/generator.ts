@@ -5,6 +5,7 @@
  * Plain data only (no DOM, no database).
  */
 import type { Answer, ExamConfig, GeneratedSet } from "@/features/question-sets/lib/types";
+import { cqSettingsFor } from "./cq";
 
 /** The OMR sheet has set bubbles ক খ গ ঘ and room for 100 questions. */
 export const MAX_OMR_SETS = 4;
@@ -124,14 +125,17 @@ export function defaultConfig(p: { questionCount: number; subject: string; class
  * Settings as they go to the paper: the full marks follow the questions and the marks for each,
  * and the instruction line follows the marks unless the teacher wrote their own.
  */
-export function withDerived(cfg: ExamConfig, questionCount: number, autoInstruction: boolean): ExamConfig {
+export function withDerived(cfg: ExamConfig, questionCount: number, autoInstruction: boolean, cqCount = 0): ExamConfig {
   const marks = cfg.marksPerQuestion ?? 1;
   const neg = cfg.negativeMarks ?? 0;
   const onOmr = omrProblems({ setCount: cfg.setCount, setLabels: cfg.setLabels, questionCount, anyAnswer: true }).length === 0;
   return {
     ...cfg,
+    // a paper of creative questions only has no MCQ sets to shuffle: one copy is printed
+    setCount: questionCount === 0 && cqCount > 0 ? 1 : cfg.setCount,
     fullMarks: bnNum(fullMarksOf(questionCount, marks)),
     instruction: autoInstruction ? instructionText(marks, neg, onOmr) : cfg.instruction,
+    cq: cqSettingsFor(cfg.cq, cqCount),
   };
 }
 
@@ -157,6 +161,7 @@ export function layoutKey(cfg: ExamConfig, itemIds: string[]): string {
     cfg.shuffleQuestions !== false,
     cfg.stimulusText,
     cfg.instruction ?? "",
+    cfg.cq ?? null,
   ]);
 }
 

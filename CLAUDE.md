@@ -14,7 +14,17 @@ Last checked against the code: `main` after PR #31 (2026-12-14).
 - `.agents/AGENTS.md` adds the owner's CMS rules: `react-hot-toast` toasts for saves, sync `useState(initialData)` after `router.refresh()`, and every media input offers both "Upload" and "Choose existing".
 - UI work follows the owner's UI kit (`Arvi-Saleque/uiux-kit`; a copy with an English summary lives in the Claude project folder `ui-kit/`): tokens only, a Bengali-capable font, body text 16px or more, 48px tap targets, loading / empty / error / confirm / success states, and a mockup with the owner's OK before coding a redesign.
 - Never put secret values in code, docs, PRs or chat. Env vars are named below; values live in Vercel, `.env.local` and GitHub secrets.
-- This repo is a fork of `adnan-bin-wahid/Shifats-Tale`. The manual workflow `.github/workflows/sync-upstream.yml` copies upstream's files over this repo with `rsync --delete` (everything except `.git` and that one workflow file). Running it would delete every file upstream lacks, including this CLAUDE.md, the OMR code and the migrations below. Do not run it, and warn the owner if they plan to.
+- This repo is a fork of `adnan-bin-wahid/Shifats-Tale`. It used to have a "Sync from upstream" workflow (`.github/workflows/sync-upstream.yml`) that copied upstream's files over this repo with `rsync --delete`, which would have deleted the OMR code, the question bank, practice and self-exam code, the migrations and this CLAUDE.md. It was removed on 2026-12-15. Do not add it back or write anything that overwrites this repo with upstream's files.
+- If upstream changes are ever needed, bring them in by hand with a merge on a branch, never a copy or overwrite, and open a PR for the owner:
+
+  ```bash
+  git remote add upstream https://github.com/adnan-bin-wahid/Shifats-Tale.git  # once
+  git fetch upstream main
+  git checkout -b chore/merge-upstream origin/main
+  git merge upstream/main      # fix conflicts, keeping this repo's OMR / qbank / practice code
+  npx tsc --noEmit -p . && npm test && npm run build
+  git push -u origin chore/merge-upstream   # then open a PR; the owner merges it
+  ```
 
 ## Stack
 
@@ -65,7 +75,7 @@ npx playwright test  # tests/e2e, needs a running app and a test database
 2. Question bank: upload a paper (photo or PDF), the browser finds and cuts each question, the teacher gives the answer, chapter and topic, and saves to the bank. Questions with answer and chapter become READY, the rest stay DRAFT. Questions can also be typed by hand (MCQ and CQ).
 3. Optional practice: send bank questions to batches as a read-only practice PDF, or as a self exam (a PDF ending in an OMR sheet with a QR code) that students answer on the site by tapping, or on paper and scanned with the app's student mode. Self-exam marks never go into real results.
 4. Create the exam (`/teacher/exams/new`). Total marks include MCQ and CQ.
-5. Set generator: pick questions (by hand or auto), arrange, print up to 4 sets (ক খ গ ঘ), then "পরীক্ষায় যুক্ত করুন" joins the paper to an exam and writes its answer keys into the exam's OMR config, which opens scanning. A paper joined to the wrong exam is taken off with "পরীক্ষা থেকে সরান" on its results page (`unlinkQuestionSetPaperAction`).
+5. Set generator: pick questions (by hand or auto), arrange, print up to 4 sets (ক খ গ ঘ), then "পরীক্ষায় যুক্ত করুন" joins the paper to an exam and writes its answer keys into the exam's OMR config, which opens scanning. CQ (সৃজনশীল) questions can go on the same paper: the MCQ sets are built from the MCQ questions alone (keys and OMR unchanged), the CQ section is built once (same in every set, its own header, "যেকোনো Nটি", own time and full marks) and prints after every set or as a separate paper (`src/lib/question-sets/cq.ts`, `buildCqPages` in `lib/layout.ts`). A CQ-only paper is print only; CQ marks still come from the CQ strip or stickers. A paper joined to the wrong exam is taken off with "পরীক্ষা থেকে সরান" on its results page (`unlinkQuestionSetPaperAction`).
 6. Exam-day paper: OMR sheets (one per student) and, for CQ, either the CQ bubble strip or the handwritten sticker on each answer script. Print at 100% scale.
 7. Scan with the phone app (paired by QR). Each scan is matched by roll and its mark lands in that student's `exam_results`: the MCQ part from the OMR sheet, the CQ part from the strip or sticker. Scans whose roll does not match wait under "Scans that need you" on `/teacher/omr` and on the exam's OMR page.
 8. Publish results. Students see total, MCQ, CQ, grade, rank, chapter-wise weakness and per-question answers at `/student/results`; teachers see question analysis and each student's history.
@@ -97,6 +107,7 @@ Site PRs (all merged into `main`):
 | #29 | Self exams: teacher sends, student scans in the app and gets marks at once |
 | #30 | Separate "real" and "self exam" tabs on result pages |
 | #31 | Self exam: answer by tapping on the site |
+| #36 | Set generator: CQ (সৃজনশীল) questions on papers, after every set or as a separate paper |
 | #34 | "পরীক্ষা থেকে সরান" on a generator paper's results page: takes a paper off the wrong exam (scanning closes, answer keys cleared; refused once MCQ scans were graded with it) |
 
 App PRs that pair with these: #7 (Shifat's Tale tab, pairing, OMR scans; with site #2), #8 (handwritten sticker to Excel), #9 (CQ strips and exam stickers to the site; with site #20 and #22), #10 (QR pairing; with site #25), #11 (student mode; with site #29).
@@ -203,7 +214,7 @@ Paper sizes: OMR sheet A4, up to 100 questions, 4 options, 1-4 sets. CQ strip 19
 - Nothing has been tested with a real phone, real printed paper, pens and camera: OMR sheets, question-paper marking, CQ strips, stickers, QR pairing, student mode. Scanner accuracy figures come from synthetic photos. The owner has a step-by-step test checklist (a Claude Doc in the project).
 - Size and time of a 1000-question practice PDF not measured in a real browser.
 - No button to unlink a paper from an exam. One physics paper is still linked to a chemistry exam ("Chemical Changes Part-01"). The generator's finish step pre-selects an exam; stopping that was offered, not decided.
-- The set generator cannot put CQ questions on papers yet (`cardsToItems` in `lib/cloud.ts` skips CQ).
+- CQ in the set generator has not been printed on paper yet; typed CQ (no picture) prints as plain text with marks at the right. Joining a paper sends at most 100 question ids (DB check), MCQ first.
 - Results and OMR pages have not been redesigned with the UI kit.
 - The app's student mode has no tap-to-answer grid (the site has one, PR #31).
 - Class "ভর্তি প্রস্তুতি" is empty; seeded chapter and topic names not proofread.

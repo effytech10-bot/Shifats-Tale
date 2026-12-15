@@ -1,5 +1,5 @@
 /**
- * What the scanner app reads from the pairing QR on the "Scanner phones"
+ * What the scanner app reads from the pairing QR on the "স্ক্যানার ফোন"
  * panel: this site's address and the one-time pairing code. The app
  * (lib/core/pairing_qr.dart in omr-scanner) parses the same format.
  *

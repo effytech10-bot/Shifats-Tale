@@ -59,6 +59,7 @@ npx playwright test  # tests/e2e, needs a running app and a test database
 - Public site `src/app/(public)/`: home, courses, results, materials, gallery, news and events, reviews, contact, about, class routine, academic calendar. Content comes from the CMS (`src/features/website-cms/`, teacher pages under `/teacher/website/*`).
 - Teacher dashboard `/teacher/*`: batches, students, enrollments, exams, results, assignments, routine, materials, payments, finance, reports, notifications, audit logs, settings, website CMS, and the OMR work below.
 - Student dashboard `/student/*`: batches, routine, exams, results, assignments, payments, notifications, profile, security, and practice / self exams below.
+- `/privacy/omr-scanner`: privacy policy of the OMR স্ক্যানার Android app (Google Play links to it). Static text in `src/app/(public)/privacy/omr-scanner/page.tsx`, contact lines from the site settings. Update it, with a new date, before the app collects or sends anything new (see the app repo's CLAUDE.md, "Google Play").
 - Older modules (academic management phases, finance, reports, security) have their own tests and migrations from 2026-06/07.
 
 ## The OMR / question bank work (Dec 2026)

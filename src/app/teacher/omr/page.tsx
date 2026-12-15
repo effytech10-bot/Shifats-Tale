@@ -3,7 +3,10 @@ import { redirect } from "next/navigation";
 import { resolveAuthenticatedDestination } from "@/lib/supabase/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadBatchStudents } from "@/lib/omr/service";
-import { DashboardPageHeader } from "@/components/dashboard/dashboard-page-header";
+import Link from "next/link";
+import { ChevronRight, ClipboardList } from "lucide-react";
+import { bnDate, EmptyState, Pill, SectionTitle } from "@/components/results/result-ui";
+import { bnNum } from "@/lib/results/insights";
 import { OmrScanList, type ScanRow } from "@/components/omr/omr-scan-list";
 import { DevicePanel, type DeviceRow } from "./device-panel";
 
@@ -41,7 +44,7 @@ export default async function OmrScannerPage() {
     createdAt: d.created_at,
   }));
 
-  // Students of each batch that has scans waiting, for the "Choose student" lists.
+  // Students of each batch that has scans waiting, for the "ছাত্র বাছুন…" lists.
   const batchIds = Array.from(new Set((scanRows ?? []).map((s: any) => s.exam?.batch_id).filter(Boolean))) as string[];
   const batchStudents = new Map<string, Awaited<ReturnType<typeof loadBatchStudents>>>();
   await Promise.all(batchIds.map(async (b) => batchStudents.set(b, await loadBatchStudents(admin, b))));
@@ -54,7 +57,7 @@ export default async function OmrScannerPage() {
     return {
       id: s.id,
       examId: s.exam_id,
-      examName: s.exam?.name ?? "Exam",
+      examName: s.exam?.name ?? "পরীক্ষা",
       roll: s.roll,
       setIndex: s.set_index,
       score: s.score === null ? null : Number(s.score),
@@ -68,62 +71,57 @@ export default async function OmrScannerPage() {
     };
   });
 
+  const configs = (configRows ?? []) as any[];
+  const SET_LABELS = ["ক", "খ", "গ", "ঘ"];
+
   return (
-    <div className="space-y-8">
-      <DashboardPageHeader
-        title="OMR Scanner"
-        description="Pair the scanner app, see which exams it can scan, and fix sheets that could not be matched to a student."
-      />
+    <div className="font-bengali mx-auto max-w-5xl space-y-8">
+      <div>
+        <h1 className="text-2xl font-bold leading-tight text-text sm:text-3xl">OMR স্ক্যানার</h1>
+        <p className="mt-1 max-w-2xl text-[15px] leading-relaxed text-muted">
+          স্ক্যানার অ্যাপের ফোন জোড়া লাগান, কোন পরীক্ষা স্ক্যান করা যায় দেখুন, আর যে খাতা কোনো ছাত্রের সাথে মেলেনি সেগুলো ঠিক করুন।
+        </p>
+      </div>
 
       <DevicePanel devices={devices} />
 
       <section className="space-y-3">
-        <h2 className="text-lg font-extrabold text-primary">Exams set up for OMR</h2>
-        {(configRows ?? []).length === 0 ? (
-          <p className="rounded-2xl border border-border/40 bg-white p-6 text-sm text-muted">
-            No exam uses OMR yet. Open an exam and choose &quot;OMR sheet&quot; to add its answer key.
-          </p>
-        ) : (
-          <div className="overflow-x-auto rounded-2xl border border-border/40 bg-white">
-            <table className="w-full text-sm">
-              <thead className="bg-bg-soft text-left text-xs font-bold uppercase text-muted">
-                <tr>
-                  <th className="px-3 py-2">Exam</th>
-                  <th className="px-3 py-2">Date</th>
-                  <th className="px-3 py-2">Sheet</th>
-                  <th className="px-3 py-2">Scanning</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(configRows ?? []).map((c: any) => (
-                  <tr key={c.exam_id} className="border-t border-border/40">
-                    <td className="px-3 py-2">
-                      <a href={`/teacher/exams/${c.exam_id}/omr`} className="font-semibold text-primary hover:underline">
-                        {c.exam?.name ?? "Exam"}
-                      </a>
-                    </td>
-                    <td className="px-3 py-2">{c.exam?.exam_date}</td>
-                    <td className="px-3 py-2 text-xs">
-                      {c.question_count} questions · {c.set_count > 1 ? `${c.set_count} sets` : "1 set"} · {c.roll_digits}-digit roll ·{" "}
-                      <span className="font-mono">{c.sheet_code}</span>
-                    </td>
-                    <td className="px-3 py-2 text-xs font-bold">{c.scanning_open ? "Open" : "Closed"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <SectionTitle
+          title={scans.length ? `যে স্ক্যানে আপনাকে লাগবে (${bnNum(scans.length)})` : "যে স্ক্যানে আপনাকে লাগবে"}
+          hint="রোল মেলেনি বা আটকে আছে, তাই এগুলো এখনো কারো নম্বরে বসেনি।"
+        />
+        <OmrScanList scans={scans} studentsByExam={studentsByExam} showExam emptyText="এখন পর্যন্ত সব স্ক্যান কোনো না কোনো ছাত্রের নম্বরে বসেছে।" />
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-extrabold text-primary">Scans that need you</h2>
-        <OmrScanList
-          scans={scans}
-          studentsByExam={studentsByExam}
-          showExam
-          emptyText="Nothing waiting. Every scan so far went into a student's result."
-        />
+        <SectionTitle title="OMR চালু পরীক্ষা" hint="ফোন শুধু যেসব পরীক্ষায় স্ক্যান চালু, সেগুলোর খাতা নেয়।" />
+        {configs.length === 0 ? (
+          <EmptyState icon={ClipboardList} title="এখনো কোনো পরীক্ষায় OMR নেই">
+            কোনো পরীক্ষা খুলে OMR পাতায় উত্তরমালা দিলে এখানে আসবে।
+          </EmptyState>
+        ) : (
+          <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card shadow-card">
+            {configs.map((c) => (
+              <li key={c.exam_id}>
+                <Link
+                  href={`/teacher/exams/${c.exam_id}/omr`}
+                  className="flex min-h-16 items-center gap-3 px-4 py-3.5 transition-colors duration-150 ease-out hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:px-5"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-base font-semibold text-text">{c.exam?.name ?? "পরীক্ষা"}</p>
+                    <p className="mt-0.5 text-sm text-muted">
+                      {bnDate(c.exam?.exam_date)} · {bnNum(c.question_count)}টা প্রশ্ন ·{" "}
+                      {c.set_count > 1 ? `সেট ${SET_LABELS.slice(0, c.set_count).join(" ")}` : "১টা সেট"} · {bnNum(c.roll_digits)} অঙ্কের রোল ·{" "}
+                      <span className="font-mono">{c.sheet_code}</span>
+                    </p>
+                  </div>
+                  {c.scanning_open ? <Pill tone="success">স্ক্যান চালু</Pill> : <Pill tone="neutral">স্ক্যান বন্ধ</Pill>}
+                  <ChevronRight className="h-5 w-5 shrink-0 text-muted" aria-hidden />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
     </div>
   );

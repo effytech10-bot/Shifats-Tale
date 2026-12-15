@@ -1,16 +1,17 @@
 import React from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, Printer, ScanLine } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Printer } from "lucide-react";
 import { resolveAuthenticatedDestination } from "@/lib/supabase/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadBatchStudents, normalizeConfigRow } from "@/lib/omr/service";
 import { checkRolls, ROLL_DIGIT_OPTIONS, DEFAULT_ROLL_DIGITS } from "@/lib/omr/roll";
-import { DashboardPageHeader } from "@/components/dashboard/dashboard-page-header";
 import { OmrSetupForm, type RollOption } from "./omr-setup-form";
 import { OmrScanList, type ScanRow } from "@/components/omr/omr-scan-list";
 import { cqFullMarksOf, normalizeCqConfigRow } from "@/lib/omr/cq-service";
 import { CqStripForm } from "./cq-strip-form";
+import { bnDate, btnCls, Notice, SectionTitle } from "@/components/results/result-ui";
+import { bnMark, bnNum } from "@/lib/results/insights";
 
 interface PageProps {
   params: Promise<{ examId: string }>;
@@ -70,7 +71,7 @@ export default async function ExamOmrPage({ params }: PageProps) {
     score: s.score === null ? null : Number(s.score),
     status: s.status,
     reason: s.status_reason,
-    studentLabel: s.student_id ? nameById.get(s.student_id) ?? "Student no longer active in this batch" : null,
+    studentLabel: s.student_id ? nameById.get(s.student_id) ?? "ব্যাচে এখন আর সক্রিয় নেই" : null,
     hasStudent: !!s.student_id,
     scannedAt: s.scanned_at,
     deviceName: s.device?.name ?? null,
@@ -82,36 +83,35 @@ export default async function ExamOmrPage({ params }: PageProps) {
   const currentClash = rollOptions.find((o) => o.digits === currentDigits)?.collisions.length ?? 0;
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between bg-white p-4 rounded-2xl border border-border/40 shadow-xs">
-        <Link
-          href={`/teacher/exams/${examId}`}
-          className="inline-flex items-center gap-2 text-primary hover:text-primary-dark transition-colors font-bold text-xs"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back to exam
+    <div className="font-bengali mx-auto max-w-5xl space-y-6">
+      <div className="space-y-3">
+        <Link href={`/teacher/exams/${examId}`} className={btnCls("ghost")}>
+          <ArrowLeft className="h-4 w-4" aria-hidden />
+          পরীক্ষার পাতা
         </Link>
-        {config && (
-          <Link
-            href={`/teacher/exams/${examId}/omr/sheet`}
-            className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-white hover:bg-primary-dark"
-          >
-            <Printer className="h-4 w-4" />
-            Print OMR sheets
-          </Link>
-        )}
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-muted">OMR</p>
+            <h1 className="text-2xl font-bold leading-tight text-text sm:text-3xl">{exam.name}</h1>
+            <p className="mt-1 text-[15px] text-muted">
+              {batch?.name ?? ""}
+              {batch?.code ? ` (${batch.code})` : ""} · {bnDate(exam.exam_date)} · মোট {bnMark(Number(exam.total_marks))} নম্বর · সক্রিয় ছাত্র{" "}
+              {bnNum(students.length)} জন
+            </p>
+          </div>
+          {config && (
+            <Link href={`/teacher/exams/${examId}/omr/sheet`} className={btnCls("primary")}>
+              <Printer className="h-4 w-4" aria-hidden />
+              OMR শিট প্রিন্ট
+            </Link>
+          )}
+        </div>
       </div>
 
-      <DashboardPageHeader
-        title={`OMR: ${exam.name}`}
-        description={`${batch?.name ?? ""}${batch?.code ? ` (${batch.code})` : ""} · ${exam.exam_date} · total ${exam.total_marks} marks · ${students.length} active students`}
-      />
-
       {config && currentClash > 0 && (
-        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-          With {currentDigits}-digit rolls, {currentClash} roll{currentClash > 1 ? "s are" : " is"} shared by more than one student
-          in this batch, so those sheets can&apos;t be matched. Choose more roll digits below before printing.
-        </div>
+        <Notice tone="warning" icon={AlertTriangle}>
+          {bnNum(currentDigits)} অঙ্কের রোলে এই ব্যাচের {bnNum(currentClash)}টা রোল একাধিক ছাত্রের সাথে মিলে যায়, তাই সেই শিটগুলো মেলানো যাবে না। প্রিন্টের আগে নিচে রোলের অঙ্ক বাড়ান।
+        </Notice>
       )}
 
       <OmrSetupForm
@@ -152,13 +152,14 @@ export default async function ExamOmrPage({ params }: PageProps) {
       />
 
       <section className="space-y-3">
-        <h2 className="flex items-center gap-2 text-lg font-extrabold text-primary">
-          <ScanLine className="h-5 w-5" /> Scans for this exam
-        </h2>
+        <SectionTitle
+          title={scans.length ? `এই পরীক্ষার স্ক্যান (${bnNum(scans.length)})` : "এই পরীক্ষার স্ক্যান"}
+          hint="ফোন থেকে আসা শিট আর স্ট্রিপ, নতুনটা উপরে।"
+        />
         <OmrScanList
           scans={scans}
           students={students.map((s) => ({ id: s.studentId, label: `${s.fullName} (${s.studentCode})` }))}
-          emptyText="No scans yet. Pair a phone on the OMR Scanner page, then scan the sheets in the app."
+          emptyText="OMR স্ক্যানার পাতায় ফোন জোড়া লাগিয়ে অ্যাপে খাতা স্ক্যান করলে এখানে আসবে।"
         />
       </section>
     </div>

@@ -235,6 +235,7 @@ export function ConfirmDialog({
   cancel = "না, থাক",
   confirm,
   danger,
+  busy,
   onCancel,
   onConfirm,
 }: {
@@ -244,6 +245,8 @@ export function ConfirmDialog({
   cancel?: string;
   confirm: string;
   danger?: boolean;
+  /** the action is running: spinner on the named button, both buttons wait */
+  busy?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -258,10 +261,10 @@ export function ConfirmDialog({
         </h2>
         <div className="mt-2 text-base leading-relaxed text-muted">{children}</div>
         <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Btn onClick={onCancel} data-autofocus>
+          <Btn onClick={onCancel} disabled={busy} data-autofocus>
             {cancel}
           </Btn>
-          <Btn variant={danger ? "danger" : "primary"} onClick={onConfirm}>
+          <Btn variant={danger ? "danger" : "primary"} busy={busy} onClick={onConfirm}>
             {confirm}
           </Btn>
         </div>

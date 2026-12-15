@@ -22,6 +22,7 @@ const STATIC_PAGES: { path: string; changeFrequency: Entry["changeFrequency"]; p
   { path: "/materials", changeFrequency: "monthly", priority: 0.6 },
   { path: "/gallery", changeFrequency: "monthly", priority: 0.6 },
   { path: "/reviews", changeFrequency: "monthly", priority: 0.6 },
+  { path: "/privacy/omr-scanner", changeFrequency: "yearly", priority: 0.3 },
 ];
 
 function isUsableId(id: unknown): id is string {

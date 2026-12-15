@@ -14,6 +14,7 @@ import {
   type StoredPart,
   type Taxonomy,
 } from "@/lib/question-bank/model";
+import { typedCqOf } from "@/lib/question-sets/cq";
 import type { Answer, BankItem, Part } from "./types";
 
 const PARALLEL = 6;
@@ -157,17 +158,44 @@ export function placementNames(t: Taxonomy | null, ids: { classId?: string | nul
 /**
  * Bank cards in the shape the paper maker works with. Questions with no
  * picture can't be printed yet and are left out; their count comes back too.
+ * With `cq`, creative questions come too (the set generator prints them in
+ * their own section); a typed one with no picture is printed as text.
  */
-export function cardsToItems(cards: BankCard[], t: Taxonomy | null): { items: BankItem[]; skipped: number } {
+export function cardsToItems(cards: BankCard[], t: Taxonomy | null, { cq = false }: { cq?: boolean } = {}): { items: BankItem[]; skipped: number } {
   let skipped = 0;
   const items: BankItem[] = [];
   for (const c of cards) {
+    // a creative question stands alone: it becomes an item of its own
+    const creative = cq ? c.questions.filter((q) => q.qtype === "CQ") : [];
+    for (const q of creative) {
+      const typed = q.parts.length ? null : typedCqOf(q);
+      if (!q.parts.length && !typed) {
+        skipped++;
+        continue;
+      }
+      const names = placementNames(t, q);
+      items.push({
+        id: c.questions.length === 1 ? c.id : `${c.id}:${q.id}`,
+        kind: "single",
+        cq: true,
+        stimulus: [],
+        questions: [{ id: q.id, parts: q.parts, answer: "", sourceNo: q.sourceNo ?? 1, ...(typed ? { typed } : {}) }],
+        source: c.sourceName,
+        subject: names.subject,
+        chapter: names.chapter,
+        className: names.className,
+        createdAt: Date.parse(q.createdAt) || 0,
+      });
+    }
+    const rest = c.questions.filter((q) => q.qtype !== "CQ");
+    if (!cq) skipped += c.questions.length - rest.length;
+    if (!rest.length) continue;
     if (c.kind === "group" && !c.stimulus?.parts.length) {
-      skipped += c.questions.length;
+      skipped += rest.length;
       continue;
     }
-    const qs = c.questions.filter((q) => q.qtype !== "CQ" && q.parts.length > 0);
-    skipped += c.questions.length - qs.length;
+    const qs = rest.filter((q) => q.parts.length > 0);
+    skipped += rest.length - qs.length;
     if (!qs.length) continue;
     const first = qs[0];
     const names = placementNames(t, first);

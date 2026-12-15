@@ -191,6 +191,8 @@ export async function getQuestionsByIdsAction(ids: string[]): Promise<ActionResu
 export async function generatorPoolAction(input: {
   classId: string | null;
   subjectId: string;
+  /** MCQ (default) or creative questions */
+  qtype?: "MCQ" | "CQ";
 }): Promise<ActionResult<{ pool: PoolQuestion[]; recent: Record<string, RecentUse>; recentSupported: boolean }>> {
   try {
     await requireTeacher();

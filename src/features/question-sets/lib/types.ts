@@ -59,6 +59,27 @@ export interface QuestionEntry {
   sourceNo: number;
   /** the teacher's explanation of the answer (practice PDFs can print it under the question) */
   explanation?: string;
+  /** a creative question typed in the bank (no picture): printed as text */
+  typed?: TypedCq;
+}
+
+/** A typed creative question: its stem, then ক-ঘ with their marks. */
+export interface TypedCq {
+  stem: string;
+  parts: { label: string; marks: number; text: string }[];
+}
+
+/** How the creative (সৃজনশীল) section of a paper is printed. */
+export interface CqSettings {
+  /** how many of the creative questions a student answers ("যেকোনো ৫টি") */
+  answerCount: number;
+  /** marks of each creative question */
+  marksEach: number;
+  /** time for the creative section, as printed */
+  duration: string;
+  /** true: the creative pages follow every set · false: printed once, as a paper of its own */
+  withSets: boolean;
+  columns: 1 | 2;
 }
 
 /** A unit that moves as one piece when shuffling: one question, or a stimulus with its questions. */
@@ -67,6 +88,8 @@ export interface BankItem {
   kind: "single" | "group";
   stimulus: Part[];
   questions: QuestionEntry[];
+  /** a creative question (সৃজনশীল): printed in the paper's creative section, not in the MCQ sets */
+  cq?: boolean;
   source: string; // upload name
   subject: string;
   chapter: string;
@@ -103,6 +126,10 @@ export interface ExamConfig {
   instruction?: string;
   /** a practice PDF for students to read: no set box, chapter headings, answers where `answers` says */
   practice?: PracticeLayout;
+  /** the creative section's settings (only when the paper has creative questions) */
+  cq?: CqSettings;
+  /** drawing the creative section: no set box, "সৃজনশীল" in the page header and footer */
+  cqSection?: boolean;
 }
 
 /** How a practice PDF is printed. */

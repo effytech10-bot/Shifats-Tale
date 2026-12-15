@@ -2,12 +2,15 @@
 /**
  * Step 2: the paper's settings beside a live preview of every set and the answer key.
  * There is no build button: a change waits half a second and the sets are made again.
+ * Creative questions get a section of their own: how many to answer, marks, time, and whether
+ * their pages follow every set or are printed as a paper of their own.
  */
 import React, { useState } from "react";
 import toast from "react-hot-toast";
 import { AlertTriangle, ArrowRight, CheckCircle2, FileDown, Pencil, RefreshCw, Shuffle, ZoomIn } from "lucide-react";
 import { download, pagesToPdf } from "../../lib/output";
-import type { BankItem, ExamConfig, GeneratedSet } from "../../lib/types";
+import type { BankItem, CqSettings, ExamConfig, GeneratedSet } from "../../lib/types";
+import { CQ_MARK_PRESETS, CQ_MINUTES_EACH, cqFullMarks, defaultCqSettings, durationText, setPagesWithCq } from "@/lib/question-sets/cq";
 import {
   DEFAULT_INSTITUTION,
   DURATION_PRESETS,
@@ -33,7 +36,10 @@ import type { LinkedPaper } from "./FinishStep";
 
 interface Props {
   items: BankItem[];
+  /** MCQ questions on the paper */
   qCount: number;
+  /** creative questions on the paper */
+  cqCount: number;
   cfg: ExamConfig | null;
   rawCfg: ExamConfig | null;
   setCfg: React.Dispatch<React.SetStateAction<ExamConfig | null>>;
@@ -42,6 +48,7 @@ interface Props {
   chapters: string[];
   sets: GeneratedSet[] | null;
   keyPage: string | null;
+  cqPages: string[] | null;
   build: BuildState;
   onRetry: () => void;
   unanswered: number;
@@ -53,12 +60,15 @@ interface Props {
 
 export const fileBase = (cfg: ExamConfig) => (cfg.title || "exam").replace(/[\\/:*?"<>|]+/g, " ").trim();
 
-type SectionId = "info" | "sets" | "look";
+type SectionId = "info" | "sets" | "look" | "cq";
+/** preview tabs: a set's index, or one of these */
+const KEY_TAB = -1;
+const CQ_TAB = -2;
 
 export function ArrangeStep(p: Props) {
-  const { items, qCount, cfg, rawCfg, setCfg, sets, keyPage, build, unanswered } = p;
-  const [tab, setTab] = useState(0); // set index; -1 = answer key
-  const [open, setOpen] = useState<Record<SectionId, boolean>>({ info: false, sets: false, look: false });
+  const { items, qCount, cqCount, cfg, rawCfg, setCfg, sets, keyPage, cqPages, build, unanswered } = p;
+  const [tab, setTab] = useState(qCount ? 0 : CQ_TAB); // set index, KEY_TAB or CQ_TAB
+  const [open, setOpen] = useState<Record<SectionId, boolean>>({ info: false, sets: false, look: false, cq: false });
   const [editPlace, setEditPlace] = useState(false);
   const [otherTime, setOtherTime] = useState(false);
   const [moreSets, setMoreSets] = useState(false);
@@ -84,15 +94,27 @@ export function ArrangeStep(p: Props) {
   const negative = cfg.negativeMarks ?? 0;
   const minutes = parseMinutes(cfg.duration);
   const kind = titleKindOf(cfg.title);
-  const problems = omrProblems({ setCount: cfg.setCount, setLabels: cfg.setLabels, questionCount: qCount, anyAnswer: unanswered < qCount });
+  // a paper with only creative questions is never scanned, so it has no OMR problems to show
+  const problems = qCount ? omrProblems({ setCount: cfg.setCount, setLabels: cfg.setLabels, questionCount: qCount, anyAnswer: unanswered < qCount }) : [];
   const onOmr = problems.length === 0;
   const printOnly = problems.some((x) => x.code === "sets" || x.code === "labels" || x.code === "questions");
-  const ready = build.status === "ready" && !!sets && !!keyPage;
+  const mcq = qCount > 0;
+  const cq = cfg.cq ?? (cqCount ? defaultCqSettings(cqCount) : undefined);
+  const upCq = (patch: Partial<CqSettings>) => setCfg((c) => (c ? { ...c, cq: { ...(c.cq ?? cq ?? defaultCqSettings(cqCount)), ...patch } } : c));
+  const ready = build.status === "ready" && !!sets && (!!keyPage || !mcq);
   const building = build.status === "building";
-  const setIdx = sets && tab >= sets.length ? 0 : tab;
-  const cur = sets && setIdx >= 0 ? sets[setIdx] : null;
-  const pages = cur ? cur.pages : keyPage ? [keyPage] : [];
-  const totalPages = sets?.reduce((s, x) => s + x.pages.length, 0) ?? 0;
+  // a tab that no longer exists (fewer sets, no MCQ or no creative questions any more) falls back
+  let setIdx = tab;
+  if (setIdx >= 0 && (!mcq || (sets && setIdx >= sets.length))) setIdx = mcq ? 0 : CQ_TAB;
+  if (setIdx === KEY_TAB && !mcq) setIdx = CQ_TAB;
+  if (setIdx === CQ_TAB && !cqCount) setIdx = 0;
+  const cur = sets && setIdx >= 0 ? (sets[setIdx] ?? null) : null;
+  const pages = cur ? setPagesWithCq(cur.pages, cqPages, cq) : setIdx === CQ_TAB ? (cqPages ?? []) : keyPage ? [keyPage] : [];
+  const cqPageCount = cqPages?.length ?? 0;
+  const totalPages = (sets?.reduce((s, x) => s + x.pages.length, 0) ?? 0) + (cq?.withSets !== false ? (sets?.length ?? 0) * cqPageCount : cqPageCount);
+  const cqFull = cq ? cqFullMarks(cq) : 0;
+  const fullAll = fullMarksOf(qCount, marks) + cqFull;
+  const tabName = cur ? `সেট ${cur.code}` : setIdx === CQ_TAB ? "সৃজনশীল" : "উত্তরমালা";
   const codes = sets?.map((s) => s.code) ?? [];
   const sizePct = sets?.[0]?.sizePct;
   // one page with room left at the foot: the questions are as big as the column width allows
@@ -107,8 +129,8 @@ export function ArrangeStep(p: Props) {
     if (!pages.length || busy) return;
     setBusy(true);
     try {
-      download(await pagesToPdf(pages), cur ? `${fileBase(cfg)} - সেট ${cur.code}.pdf` : `${fileBase(cfg)} - উত্তরমালা.pdf`);
-      toast.success(cur ? `সেট ${cur.code} PDF নামানো হয়েছে` : "উত্তরমালা PDF নামানো হয়েছে");
+      download(await pagesToPdf(pages), `${fileBase(cfg)} - ${tabName}.pdf`);
+      toast.success(`${tabName} PDF নামানো হয়েছে`);
     } catch {
       toast.error("PDF বানানো যায়নি। আবার চেষ্টা করুন।");
     } finally {
@@ -122,19 +144,25 @@ export function ArrangeStep(p: Props) {
     <div className="space-y-4">
       {/* what the paper comes to: big numbers on wide screens, a row of chips on phones */}
       <Card className="hidden flex-wrap items-center gap-x-8 gap-y-4 p-5 lg:flex">
-        {[
-          ["প্রশ্ন", bn(qCount)],
-          ["পূর্ণমান", bnNum(fullMarksOf(qCount, marks))],
-          ["সেট", bn(cfg.setCount)],
-          ["সময়", minutes ? `${bn(minutes)} মি.` : cfg.duration || "-"],
-        ].map(([label, v]) => (
+        {(
+          [
+            mcq ? ["MCQ", bn(qCount)] : null,
+            cqCount ? ["সৃজনশীল", cq && cq.answerCount < cqCount ? `${bn(cq.answerCount)}/${bn(cqCount)}` : bn(cqCount)] : null,
+            ["পূর্ণমান", bnNum(fullAll)],
+            mcq ? ["সেট", bn(cfg.setCount)] : null,
+            mcq ? ["MCQ সময়", minutes ? `${bn(minutes)} মি.` : cfg.duration || "-"] : null,
+            cq ? ["সৃজনশীল সময়", cq.duration || "-"] : null,
+          ].filter(Boolean) as [string, string][]
+        ).map(([label, v]) => (
           <div key={label}>
             <p className="text-sm font-semibold text-muted">{label}</p>
             <p className="text-3xl font-bold text-text">{v}</p>
           </div>
         ))}
         <div className="ml-auto flex flex-wrap gap-2">
-          {onOmr ? (
+          {!mcq ? (
+            <StatusChip tone="neutral">শুধু প্রিন্ট · OMR লাগবে না</StatusChip>
+          ) : onOmr ? (
             <StatusChip tone="success" icon={CheckCircle2}>
               OMR শিটে স্ক্যান হবে
             </StatusChip>
@@ -151,11 +179,14 @@ export function ArrangeStep(p: Props) {
         </div>
       </Card>
       <div className="flex gap-2 overflow-x-auto pb-1 lg:hidden">
-        <StatusChip tone="neutral">{bn(qCount)} প্রশ্ন</StatusChip>
-        <StatusChip tone={printOnly ? "warning" : "neutral"}>
-          {bn(cfg.setCount)} সেট{printOnly ? " · শুধু প্রিন্ট" : ""}
-        </StatusChip>
-        <StatusChip tone="neutral">{minutes ? `${bn(minutes)} মি. সময়` : cfg.duration}</StatusChip>
+        {mcq && <StatusChip tone="neutral">{bn(qCount)} MCQ</StatusChip>}
+        {cqCount > 0 && <StatusChip tone="neutral">{bn(cqCount)} সৃজনশীল</StatusChip>}
+        {mcq && (
+          <StatusChip tone={printOnly ? "warning" : "neutral"}>
+            {bn(cfg.setCount)} সেট{printOnly ? " · শুধু প্রিন্ট" : ""}
+          </StatusChip>
+        )}
+        {mcq && <StatusChip tone="neutral">{minutes ? `${bn(minutes)} মি. সময়` : cfg.duration}</StatusChip>}
         {unanswered > 0 && (
           <StatusChip tone="warning" onClick={p.onOpenAnswers}>
             {bn(unanswered)}টা উত্তর বাকি
@@ -190,7 +221,7 @@ export function ArrangeStep(p: Props) {
         <Card className="order-2 overflow-hidden lg:order-1 lg:self-start">
           <Section
             title="পরীক্ষার তথ্য"
-            summary={`${cfg.title} · ${bn(marks)} নম্বর করে${negative ? ` · ভুলে ${bnNum(negative)} কাটা` : ""}`}
+            summary={mcq ? `${cfg.title} · ${bn(marks)} নম্বর করে${negative ? ` · ভুলে ${bnNum(negative)} কাটা` : ""}` : cfg.title}
             open={open.info}
             onToggle={() => toggle("info")}
           >
@@ -223,8 +254,10 @@ export function ArrangeStep(p: Props) {
                 </button>
               </div>
             )}
+            {mcq && (
+            <>
             <div className="space-y-2">
-              <p className="text-sm font-semibold text-muted">সময়</p>
+              <p className="text-sm font-semibold text-muted">{cqCount ? "MCQ-এর সময়" : "সময়"}</p>
               <div className="flex flex-wrap gap-2">
                 {Array.from(new Set([Math.max(5, qCount), ...DURATION_PRESETS])).map((m) => (
                   <Chip
@@ -269,10 +302,85 @@ export function ArrangeStep(p: Props) {
               </div>
             </div>
             <p className="text-sm text-muted">
-              পূর্ণমান নিজে হিসাব হয়: {bn(qCount)} × {bnNum(marks)} = {bnNum(fullMarksOf(qCount, marks))}
+              {cqCount ? "MCQ-এর " : ""}পূর্ণমান নিজে হিসাব হয়: {bn(qCount)} × {bnNum(marks)} = {bnNum(fullMarksOf(qCount, marks))}
             </p>
+            </>
+            )}
           </Section>
 
+          {cq && (
+            <Section
+              title="সৃজনশীল অংশ"
+              summary={`${cq.answerCount < cqCount ? `যেকোনো ${bn(cq.answerCount)}টি` : `${bn(cqCount)}টিই`} · ${bnNum(cq.marksEach)} নম্বর করে · পূর্ণমান ${bnNum(cqFull)}`}
+              open={open.cq}
+              onToggle={() => toggle("cq")}
+            >
+              <Field label={`কয়টার উত্তর দেবে (মোট ${bn(cqCount)}টা প্রশ্ন)`}>
+                {(id) => (
+                  <select
+                    id={id}
+                    className={inputCls}
+                    value={cq.answerCount}
+                    onChange={(e) => {
+                      const n = Number(e.target.value);
+                      // the time follows the count while it was the default for the old count
+                      const timeWasDefault = cq.duration === durationText(cq.answerCount * CQ_MINUTES_EACH);
+                      upCq({ answerCount: n, ...(timeWasDefault ? { duration: durationText(n * CQ_MINUTES_EACH) } : {}) });
+                    }}
+                  >
+                    {Array.from({ length: cqCount }, (_, i) => cqCount - i).map((n) => (
+                      <option key={n} value={n}>
+                        {n === cqCount ? `সবগুলো (${bn(n)}টি)` : `যেকোনো ${bn(n)}টি`}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+              <div className="space-y-2">
+                <p className="text-sm font-semibold text-muted">প্রতি প্রশ্নে নম্বর</p>
+                <div className="flex flex-wrap gap-2">
+                  {CQ_MARK_PRESETS.map((m) => (
+                    <Chip key={m} on={cq.marksEach === m} onClick={() => upCq({ marksEach: m })}>
+                      {bn(m)}
+                    </Chip>
+                  ))}
+                </div>
+              </div>
+              <Field label="সৃজনশীলের সময়">
+                {(id) => <input id={id} className={inputCls} value={cq.duration} placeholder="যেমন: ২ ঘণ্টা ১০ মিনিট" onChange={(e) => upCq({ duration: e.target.value })} />}
+              </Field>
+              <p className="text-sm text-muted">
+                সৃজনশীলের পূর্ণমান: {bn(cq.answerCount)} × {bnNum(cq.marksEach)} = {bnNum(cqFull)}
+                {mcq ? ` · মোট (MCQ + সৃজনশীল) ${bnNum(fullAll)}` : ""}
+              </p>
+              {mcq && (
+                <div className="space-y-2">
+                  <p className="text-sm font-semibold text-muted">কোথায় ছাপা হবে</p>
+                  <Segmented
+                    label="সৃজনশীল কোথায় ছাপা হবে"
+                    value={cq.withSets ? "with" : "apart"}
+                    onChange={(v) => upCq({ withSets: v === "with" })}
+                    options={[
+                      { value: "with", label: "প্রতি সেটের শেষে" },
+                      { value: "apart", label: "আলাদা কাগজে" },
+                    ]}
+                  />
+                  <p className="text-sm text-muted">সৃজনশীল প্রশ্ন সব সেটে একই থাকে, এলোমেলো হয় না। আলাদা পরীক্ষা হলে “আলাদা কাগজে” বাছুন।</p>
+                </div>
+              )}
+              <Segmented
+                label="সৃজনশীলের কলাম"
+                value={cq.columns}
+                onChange={(v) => upCq({ columns: v })}
+                options={[
+                  { value: 1, label: "১ কলাম" },
+                  { value: 2, label: "২ কলাম" },
+                ]}
+              />
+            </Section>
+          )}
+
+          {mcq && (
           <Section
             title="সেট"
             summary={`${bn(cfg.setCount)}টা সেট · ${cfg.shuffleQuestions !== false ? "প্রশ্ন" : ""}${cfg.shuffleQuestions !== false && cfg.shuffleOptions ? " ও " : ""}${cfg.shuffleOptions ? "অপশন" : ""}${cfg.shuffleQuestions !== false || cfg.shuffleOptions ? " এলোমেলো" : "এলোমেলো নেই"}`}
@@ -330,7 +438,9 @@ export function ArrangeStep(p: Props) {
               />
             </div>
           </Section>
+          )}
 
+          {mcq && (
           <Section
             title="কাগজের চেহারা"
             summary={`${bn(cfg.columns)} কলাম · ${cfg.fitOnePage ? "এক পাতায়" : `লেখা ${bn(cfg.sizePct)}%`}`}
@@ -423,13 +533,14 @@ export function ArrangeStep(p: Props) {
               </div>
             </details>
           </Section>
+          )}
         </Card>
 
         {/* preview */}
         <Card className="order-1 min-w-0 overflow-hidden lg:order-2">
           <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
             <div role="tablist" aria-label="কোন সেট দেখবেন" className="flex flex-wrap gap-1 rounded-xl bg-sunken p-1">
-              {(codes.length ? codes : Array.from({ length: Math.min(cfg.setCount, MAX_PRINT_SETS) }, (_, i) => (cfg.setLabels === "bn" ? "কখগঘঙচছজ"[i] : bn(i + 1)))).map((c, i) => (
+              {(!mcq ? [] : codes.length ? codes : Array.from({ length: Math.min(cfg.setCount, MAX_PRINT_SETS) }, (_, i) => (cfg.setLabels === "bn" ? "কখগঘঙচছজ"[i] : bn(i + 1)))).map((c, i) => (
                 <button
                   key={c}
                   role="tab"
@@ -441,21 +552,34 @@ export function ArrangeStep(p: Props) {
                   সেট {c}
                 </button>
               ))}
-              <button
-                role="tab"
-                type="button"
-                aria-selected={setIdx === -1}
-                onClick={() => setTab(-1)}
-                className={cx("min-h-12 rounded-lg px-4 text-base font-semibold transition-colors duration-150 sm:min-h-10", setIdx === -1 ? "bg-card text-primary shadow-card" : "text-muted hover:text-text")}
-              >
-                উত্তরমালা
-              </button>
+              {cqCount > 0 && (
+                <button
+                  role="tab"
+                  type="button"
+                  aria-selected={setIdx === CQ_TAB}
+                  onClick={() => setTab(CQ_TAB)}
+                  className={cx("min-h-12 rounded-lg px-4 text-base font-semibold transition-colors duration-150 sm:min-h-10", setIdx === CQ_TAB ? "bg-card text-primary shadow-card" : "text-muted hover:text-text")}
+                >
+                  সৃজনশীল
+                </button>
+              )}
+              {mcq && (
+                <button
+                  role="tab"
+                  type="button"
+                  aria-selected={setIdx === KEY_TAB}
+                  onClick={() => setTab(KEY_TAB)}
+                  className={cx("min-h-12 rounded-lg px-4 text-base font-semibold transition-colors duration-150 sm:min-h-10", setIdx === KEY_TAB ? "bg-card text-primary shadow-card" : "text-muted hover:text-text")}
+                >
+                  উত্তরমালা
+                </button>
+              )}
             </div>
             <p className="ml-auto flex items-center gap-2 text-sm text-muted" aria-live="polite">
               {building ? (
                 <>
                   <RefreshCw className="h-4 w-4 animate-spin text-primary" aria-hidden />
-                  সেট {build.code} বানাচ্ছি · {bn(build.at)}/{bn(build.total)}
+                  {build.code === "সৃজনশীল" ? "সৃজনশীল অংশ" : `সেট ${build.code}`} বানাচ্ছি · {bn(build.at)}/{bn(build.total)}
                 </>
               ) : (
                 <>
@@ -469,15 +593,15 @@ export function ArrangeStep(p: Props) {
           <div className="bg-sunken p-4 sm:p-6">
             {build.status === "error" ? (
               <div className="mx-auto max-w-md py-12 text-center">
-                <p className="text-lg font-bold text-text">সেট {build.code} বানানো যায়নি</p>
+                <p className="text-lg font-bold text-text">{build.code === "সৃজনশীল" ? "সৃজনশীল অংশ" : build.code === "উত্তরমালা" ? "উত্তরমালা" : `সেট ${build.code}`} বানানো যায়নি</p>
                 <p className="mt-1 text-[15px] text-muted">কোনো প্রশ্নের ছবি আনা যায়নি, বা ব্রাউজার থেমে গেছে। ইন্টারনেট দেখে আবার চেষ্টা করুন।</p>
                 <Btn variant="primary" icon={RefreshCw} className="mt-4" onClick={p.onRetry}>
                   আবার চেষ্টা করুন
                 </Btn>
               </div>
-            ) : !sets || !keyPage ? (
-              <PaperSkeleton label={building ? `সেট ${build.code} বানাচ্ছি · ${bn(build.at)}/${bn(build.total)}` : "প্রিভিউ বানাচ্ছি"} />
-            ) : setIdx === -1 ? (
+            ) : !sets || (mcq && !keyPage) || (cqCount > 0 && !cqPages) ? (
+              <PaperSkeleton label={building ? `${build.code === "সৃজনশীল" ? "সৃজনশীল অংশ" : `সেট ${build.code}`} বানাচ্ছি · ${bn(build.at)}/${bn(build.total)}` : "প্রিভিউ বানাচ্ছি"} />
+            ) : setIdx === KEY_TAB ? (
               <div className={cx("transition-opacity duration-220", building && "opacity-60")}>
                 <AnswerKeyTable sets={sets} />
               </div>
@@ -486,7 +610,7 @@ export function ArrangeStep(p: Props) {
                 <div className={cx("mx-auto hidden max-w-[820px] space-y-4 transition-opacity duration-220 sm:block", building && "opacity-60")}>
                   {pages.map((u, i) => (
                      
-                    <img key={i} src={u} alt={`সেট ${cur?.code}, পৃষ্ঠা ${bn(i + 1)}`} className="block w-full rounded bg-card shadow-paper" />
+                    <img key={i} src={u} alt={`${tabName}, পৃষ্ঠা ${bn(i + 1)}`} className="block w-full rounded bg-card shadow-paper" />
                   ))}
                 </div>
                 <button type="button" onClick={() => setZoom(true)} className={cx("relative mx-auto block w-48 sm:hidden", building && "opacity-60")} aria-label="প্রিভিউ বড় করে দেখুন">
@@ -506,17 +630,24 @@ export function ArrangeStep(p: Props) {
       <div className="sticky bottom-0 z-30 -mx-6 -mb-8 border-t border-line bg-card/95 shadow-sheet backdrop-blur supports-[backdrop-filter]:bg-card/85">
         <div className="flex flex-wrap items-center gap-3 px-6 py-3">
           <p className="hidden min-w-0 flex-1 text-[15px] text-muted md:block">
-            {cur ? `সেট ${cur.code} দেখছেন` : "উত্তরমালা দেখছেন"} · {bn(sets?.length ?? cfg.setCount)}টা সেট{totalPages ? `, মোট ${bn(totalPages)} পৃষ্ঠা + উত্তরমালা` : ""}
+            {tabName} দেখছেন
+            {mcq
+              ? ` · ${bn(sets?.length ?? cfg.setCount)}টা সেট${totalPages ? `, মোট ${bn(totalPages)} পৃষ্ঠা + উত্তরমালা` : ""}`
+              : cqPageCount
+                ? ` · ${bn(cqPageCount)} পৃষ্ঠা`
+                : ""}
           </p>
           <div className="flex w-full flex-wrap items-center justify-end gap-2 md:w-auto">
-            <Btn variant="ghost" icon={Shuffle} className="hidden sm:inline-flex" disabled={!ready} onClick={() => (p.linked ? setConfirmShuffle(true) : reshuffle())}>
-              নতুন করে এলোমেলো
-            </Btn>
+            {mcq && (
+              <Btn variant="ghost" icon={Shuffle} className="hidden sm:inline-flex" disabled={!ready} onClick={() => (p.linked ? setConfirmShuffle(true) : reshuffle())}>
+                নতুন করে এলোমেলো
+              </Btn>
+            )}
             <Btn icon={FileDown} className="hidden sm:inline-flex" disabled={!ready} busy={busy} onClick={pdf}>
-              {cur ? `সেট ${cur.code} PDF` : "উত্তরমালা PDF"}
+              {tabName} PDF
             </Btn>
             <Btn variant="primary" icon={ArrowRight} className="flex-1 sm:flex-none" disabled={!ready} onClick={p.onNext}>
-              পরের ধাপ: প্রিন্ট ও যুক্ত করা
+              {mcq ? "পরের ধাপ: প্রিন্ট ও যুক্ত করা" : "পরের ধাপ: প্রিন্ট"}
             </Btn>
           </div>
         </div>
@@ -525,7 +656,7 @@ export function ArrangeStep(p: Props) {
       <Sheet
         open={zoom}
         wide
-        title={cur ? `সেট ${cur.code}` : "উত্তরমালা"}
+        title={tabName}
         onClose={() => setZoom(false)}
         footer={
           <Btn onClick={() => setZoom(false)}>

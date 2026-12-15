@@ -14,7 +14,17 @@ Last checked against the code: `main` after PR #31 (2026-12-14).
 - `.agents/AGENTS.md` adds the owner's CMS rules: `react-hot-toast` toasts for saves, sync `useState(initialData)` after `router.refresh()`, and every media input offers both "Upload" and "Choose existing".
 - UI work follows the owner's UI kit (`Arvi-Saleque/uiux-kit`; a copy with an English summary lives in the Claude project folder `ui-kit/`): tokens only, a Bengali-capable font, body text 16px or more, 48px tap targets, loading / empty / error / confirm / success states, and a mockup with the owner's OK before coding a redesign.
 - Never put secret values in code, docs, PRs or chat. Env vars are named below; values live in Vercel, `.env.local` and GitHub secrets.
-- This repo is a fork of `adnan-bin-wahid/Shifats-Tale`. The manual workflow `.github/workflows/sync-upstream.yml` copies upstream's files over this repo with `rsync --delete` (everything except `.git` and that one workflow file). Running it would delete every file upstream lacks, including this CLAUDE.md, the OMR code and the migrations below. Do not run it, and warn the owner if they plan to.
+- This repo is a fork of `adnan-bin-wahid/Shifats-Tale`. It used to have a "Sync from upstream" workflow (`.github/workflows/sync-upstream.yml`) that copied upstream's files over this repo with `rsync --delete`, which would have deleted the OMR code, the question bank, practice and self-exam code, the migrations and this CLAUDE.md. It was removed on 2026-12-15. Do not add it back or write anything that overwrites this repo with upstream's files.
+- If upstream changes are ever needed, bring them in by hand with a merge on a branch, never a copy or overwrite, and open a PR for the owner:
+
+  ```bash
+  git remote add upstream https://github.com/adnan-bin-wahid/Shifats-Tale.git  # once
+  git fetch upstream main
+  git checkout -b chore/merge-upstream origin/main
+  git merge upstream/main      # fix conflicts, keeping this repo's OMR / qbank / practice code
+  npx tsc --noEmit -p . && npm test && npm run build
+  git push -u origin chore/merge-upstream   # then open a PR; the owner merges it
+  ```
 
 ## Stack
 

@@ -10,6 +10,7 @@ import {
   type LinkPaperInput,
 } from "../src/lib/question-sets/link";
 import { resultsCsv } from "../src/lib/question-sets/results";
+import { blankAnswerKeys, unlinkBlocker } from "../src/lib/question-sets/unlink";
 import { omrConfigSchema } from "../src/lib/omr/validation";
 import { saveExamOmrConfig } from "../src/lib/omr/config";
 import { authenticateDevice, processScan, ScanContext } from "../src/lib/omr/service";
@@ -281,4 +282,22 @@ test("a paper is matched to an exam by subject and class, and a clash is named",
   assert.deepStrictEqual(cls.className, { paper: "এসএসসি", exam: "এইচএসসি" });
   // "ict" inside another word is not ICT
   assert.strictEqual(matchPaperToExam({ subject: "ICT", className: "" }, { name: "dictation", subjectName: null, batchName: "" }).subject, null);
+});
+
+test("taking a paper off an exam clears its answer keys and waits while scans used them", () => {
+  const keys = blankAnswerKeys(2, 3);
+  assert.deepStrictEqual(keys, [[null, null, null], [null, null, null]]);
+  // the cleared keys still pass the OMR settings check, so the setup page can open them
+  const parsed = omrConfigSchema.safeParse({
+    questionCount: 3,
+    setCount: 2,
+    rollDigits: 4,
+    marksPerQuestion: 1,
+    negativeMarks: 0,
+    answerKeys: keys,
+    scanningOpen: false,
+  });
+  assert.ok(parsed.success, JSON.stringify(parsed.error?.issues));
+  assert.strictEqual(unlinkBlocker(0), null);
+  assert.match(unlinkBlocker(2) ?? "", /2টা MCQ স্ক্যান/);
 });

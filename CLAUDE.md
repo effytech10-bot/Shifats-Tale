@@ -97,6 +97,7 @@ Site PRs (all merged into `main`):
 | #29 | Self exams: teacher sends, student scans in the app and gets marks at once |
 | #30 | Separate "real" and "self exam" tabs on result pages |
 | #31 | Self exam: answer by tapping on the site |
+| #36 | Set generator: CQ (সৃজনশীল) questions on papers, after every set or as a separate paper |
 
 App PRs that pair with these: #7 (Shifat's Tale tab, pairing, OMR scans; with site #2), #8 (handwritten sticker to Excel), #9 (CQ strips and exam stickers to the site; with site #20 and #22), #10 (QR pairing; with site #25), #11 (student mode; with site #29).
 

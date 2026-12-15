@@ -3,32 +3,15 @@
 import React, { useState, useEffect, useTransition, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { saveDraftResultsAction, publishResultsAction, unpublishResultsAction } from "@/app/actions/exams";
-import { 
-  Loader2, 
-  Search, 
-  Filter, 
-  Check, 
-  AlertTriangle, 
-  Undo2, 
-  UserCheck, 
-  BookOpen, 
-  FileText,
-  XCircle,
-  Download,
-  Printer,
-  Edit,
-  Eye,
-  BarChart2,
-  TrendingUp,
-  Award,
-  Calendar,
-  Send
-} from "lucide-react";
+import { AlertTriangle, Check, CircleCheck, Download, FileText, Search, Send, Undo2, Users } from "lucide-react";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { calculateGrade, calculatePassFailStatus } from "@/lib/exams/grading";
 import { sumParts } from "@/lib/exams/mark-parts";
-import { MarksDistributionChart, StudentScoresChart, StatusDonutChart } from "./charts";
+import { bnMark, bnNum } from "@/lib/results/insights";
+import { bnDate, Card, cx, EXAM_TYPE_BN, Pill, SectionTitle, Stat } from "@/components/results/result-ui";
+import { Btn, btnCls, Chip, ConfirmDialog, EmptyState, inputCls, Notice, Segmented } from "@/features/question-sets/components/ui";
+import { MarksDistributionChart, StatusDonutChart, type StatusSlice } from "./charts";
 
 interface Student {
   enrollmentId: string;
@@ -241,21 +224,21 @@ export function ResultsManager({
     });
 
     const distChartData = [
-      { range: "90-100%", count: dist90 },
-      { range: "80-89%", count: dist80 },
-      { range: "70-79%", count: dist70 },
-      { range: "60-69%", count: dist60 },
-      { range: "Below 60%", count: distBelow },
+      { range: "৯০–১০০%", count: dist90 },
+      { range: "৮০–৮৯%", count: dist80 },
+      { range: "৭০–৭৯%", count: dist70 },
+      { range: "৬০–৬৯%", count: dist60 },
+      { range: "৬০% এর কম", count: distBelow },
     ];
 
     const scoreChartData = studentMetrics
       .filter(s => s.hasMarks && !s.isAbsent)
       .map(s => ({ name: s.fullName.split(' ')[0], marks: s.marks }));
 
-    const donutData = [
-      { name: "Passed", value: passed },
-      { name: "Failed", value: failed },
-      { name: "Absent", value: absent }
+    const donutData: StatusSlice[] = [
+      { name: "পাস", value: passed, tone: "success" },
+      { name: "ফেল", value: failed, tone: "danger" },
+      { name: "অনুপস্থিত", value: absent, tone: "neutral" },
     ];
 
     return {
@@ -283,9 +266,9 @@ export function ResultsManager({
       }
       const updated = { ...prev, [studentId]: next };
       const checked = [next.obtainedMarks, next.mcqMarks, next.cqMarks];
-      if (checked.some((m) => m !== null && m !== undefined && m < 0)) setErrorMsg("Marks cannot be negative.");
+      if (checked.some((m) => m !== null && m !== undefined && m < 0)) setErrorMsg("নম্বর শূন্যের কম হতে পারে না।");
       else if (next.obtainedMarks !== null && next.obtainedMarks > exam.total_marks)
-        setErrorMsg(`Total marks cannot exceed ${exam.total_marks}`);
+        setErrorMsg(`মোট নম্বর ${bnMark(Number(exam.total_marks))} এর বেশি হতে পারে না।`);
       else setErrorMsg(null);
       setIsDirty(true);
       return updated;
@@ -311,11 +294,11 @@ export function ResultsManager({
       setErrorMsg(null);
       const res = await saveDraftResultsAction(examId, changedResults());
       if (!res.success) {
-        toast.error(res.message || "Failed to save drafted results.");
-        setErrorMsg(res.message || "Failed to save.");
+        toast.error(res.message || "নম্বর সেভ করা গেল না।");
+        setErrorMsg(res.message || "নম্বর সেভ করা গেল না।");
       } else {
-        toast.success("Results drafted successfully!");
-        setSuccessMsg("Results drafted successfully.");
+        toast.success("খসড়া নম্বর সেভ হয়েছে।");
+        setSuccessMsg("খসড়া নম্বর সেভ হয়েছে। ছাত্ররা এখনো দেখতে পায় না।");
         setIsDirty(false);
         setDirtyIds(new Set());
         router.refresh();
@@ -331,8 +314,8 @@ export function ResultsManager({
       if (isDirty) {
         const saveRes = await saveDraftResultsAction(examId, changedResults());
         if (!saveRes.success) {
-          toast.error(saveRes.message || "Failed to save marks before publishing.");
-          setErrorMsg(saveRes.message || "Failed to save marks before publishing.");
+          toast.error(saveRes.message || "প্রকাশের আগে নম্বর সেভ করা গেল না।");
+          setErrorMsg(saveRes.message || "প্রকাশের আগে নম্বর সেভ করা গেল না।");
           return;
         }
         setIsDirty(false);
@@ -341,14 +324,14 @@ export function ResultsManager({
 
       const res = await publishResultsAction(examId, publishNote || "Published from grading dashboard");
       if (!res.success) {
-        toast.error(res.message || "Failed to publish results.");
-        setErrorMsg(res.message || "Failed to publish results.");
+        toast.error(res.message || "ফলাফল প্রকাশ করা গেল না।");
+        setErrorMsg(res.message || "ফলাফল প্রকাশ করা গেল না।");
       } else {
-        toast.success("Examination results published successfully!");
+        toast.success("ফলাফল প্রকাশ হয়েছে।");
         setMode("VIEW");
         setShowPublishConfirm(false);
         setPublishNote("");
-        setSuccessMsg("Results published! Students can now view their grades.");
+        setSuccessMsg("ফলাফল প্রকাশ হয়েছে। ছাত্ররা এখন নিজের পাতায় নম্বর দেখতে পায়।");
         setTimeout(() => setSuccessMsg(null), 3000);
         router.refresh();
       }
@@ -360,13 +343,13 @@ export function ResultsManager({
       setErrorMsg(null);
       const res = await unpublishResultsAction(examId, "Admin requested unpublish from grading sheet");
       if (!res.success) {
-        toast.error(res.message || "Failed to withdraw results.");
-        setErrorMsg(res.message || "Failed to unpublish.");
+        toast.error(res.message || "প্রকাশ তুলে নেওয়া গেল না।");
+        setErrorMsg(res.message || "প্রকাশ তুলে নেওয়া গেল না।");
       } else {
-        toast.success("Results withdrawn and unpublished successfully.");
+        toast.success("প্রকাশ তুলে নেওয়া হয়েছে।");
         setMode("EDIT");
         setShowUnpublishConfirm(false);
-        setSuccessMsg("Results unpublished. You can now edit.");
+        setSuccessMsg("প্রকাশ তুলে নেওয়া হয়েছে। এখন নম্বর বদলানো যাবে।");
         setTimeout(() => setSuccessMsg(null), 3000);
         router.refresh();
       }
@@ -441,472 +424,495 @@ export function ResultsManager({
     return rankA - rankB;
   });
 
+  const published = exam.status === "RESULT_PUBLISHED";
+  const total = Number(exam.total_marks);
+  const FILTERS: { id: typeof filterType; label: string }[] = [
+    { id: "ALL", label: "সবাই" },
+    { id: "PASSED", label: "পাস" },
+    { id: "FAILED", label: "ফেল" },
+    { id: "ABSENT", label: "অনুপস্থিত" },
+    { id: "TOP", label: "সেরা ১০" },
+  ];
+  const markCell = "h-11 w-20 rounded-lg border border-line-strong bg-card px-2 text-base font-medium text-text focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-soft disabled:bg-sunken disabled:text-muted";
+  const colSpan = (splitMode ? 6 : 4) + (mode === "VIEW" ? 2 : 0);
+
   return (
-    <div className="space-y-6">
-      {/* Action Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-xl border border-border shadow-sm">
-        <div>
-          <h2 className="text-xl font-bold text-gray-900">{exam.name} - Results</h2>
-          <p className="text-sm text-gray-500">
-            {exam.status === "RESULT_PUBLISHED" ? (
-              <span className="flex items-center gap-1 text-emerald-600 font-medium"><Check size={14}/> Published · Students can view</span>
-            ) : "Draft Mode · Not visible to students"}
-          </p>
+    <div className="font-bengali space-y-6">
+      {/* Who sees it, which view, and the actions on the whole sheet */}
+      <Card className="space-y-4 p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-xl font-bold text-text">{exam.name}</h2>
+              {published ? (
+                <Pill tone="success">
+                  <Check className="h-4 w-4" aria-hidden /> প্রকাশিত
+                </Pill>
+              ) : (
+                <Pill tone="warning">খসড়া</Pill>
+              )}
+            </div>
+            <p className="mt-1 text-[15px] text-muted">
+              {published ? "ছাত্ররা নিজের পাতায় নম্বর দেখতে পায়।" : "ছাত্ররা এখনো দেখতে পায় না।"}
+            </p>
+          </div>
+          <div className="w-full sm:w-72">
+            <Segmented
+              label="কী দেখবেন"
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: "VIEW", label: "সারসংক্ষেপ" },
+                { value: "EDIT", label: "নম্বর লেখা" },
+              ]}
+            />
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {mode === "VIEW" ? (
-            <button onClick={() => setMode("EDIT")} className="btn-secondary text-sm px-4 py-2 flex items-center gap-2">
-              <Edit size={16} /> Edit Results
-            </button>
-          ) : (
-            <button onClick={() => setMode("VIEW")} className="btn-secondary text-sm px-4 py-2 flex items-center gap-2">
-              <Eye size={16} /> View Dashboard
-            </button>
-          )}
-          <a href={`/api/teacher/exams/${examId}/result-pdf`} download className="bg-[#010E62] hover:bg-blue-900 text-white font-semibold text-sm px-4 py-2 rounded-lg shadow-xs flex items-center gap-2 transition-colors">
-            <Download size={16} /> Download PDF
+        <div className="flex flex-wrap gap-2 border-t border-line pt-4">
+          <a href={`/api/teacher/exams/${examId}/result-pdf`} download className={btnCls("secondary")}>
+            <Download className="h-4 w-4" aria-hidden /> PDF নামান
           </a>
-          <button onClick={exportCSV} className="btn-secondary text-sm px-4 py-2 flex items-center gap-2">
-            <FileText size={16} /> Export CSV
-          </button>
-          {exam.status === "RESULT_PUBLISHED" ? (
-            <button onClick={() => setShowUnpublishConfirm(true)} className="px-4 py-2 bg-red-50 text-red-600 rounded-lg border border-red-200 hover:bg-red-100 text-sm font-medium transition-colors">
-              Withdraw Results
-            </button>
+          <Btn icon={FileText} onClick={exportCSV}>
+            CSV নামান
+          </Btn>
+          {published ? (
+            <Btn icon={Undo2} onClick={() => setShowUnpublishConfirm(true)}>
+              প্রকাশ তুলে নিন
+            </Btn>
           ) : (
-            <button onClick={() => setShowPublishConfirm(true)} className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-bold shadow-xs flex items-center gap-1.5 transition-colors">
-              <Send size={15} /> Publish Results
-            </button>
+            mode === "VIEW" && (
+              <Btn variant="primary" icon={Send} onClick={() => setShowPublishConfirm(true)}>
+                ছাত্রদের কাছে প্রকাশ করুন
+              </Btn>
+            )
           )}
         </div>
-      </div>
+      </Card>
 
-      {showUnpublishConfirm && (
-        <div className="p-4 bg-red-50 border border-red-200 rounded-xl text-red-800 space-y-3 shadow-sm">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="text-red-500 shrink-0 mt-0.5" />
-            <div>
-              <h4 className="font-bold">Confirm Withdrawal (Double Confirmation)</h4>
-              <p className="text-sm opacity-90">Are you sure you want to unpublish? This will hide results from students but keep your grading records saved. You can edit and republish later.</p>
-            </div>
-          </div>
-          <div className="flex justify-end gap-2">
-            <button onClick={() => setShowUnpublishConfirm(false)} className="btn-secondary px-4 py-2 text-sm bg-white">Cancel</button>
-            <button onClick={handleUnpublish} disabled={isPending} className="bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-red-700 disabled:opacity-50">
-              {isPending ? "Withdrawing..." : "Confirm Withdraw"}
-            </button>
-          </div>
-        </div>
+      <ConfirmDialog
+        open={showUnpublishConfirm}
+        title="ফলাফলের প্রকাশ তুলে নেবেন?"
+        confirm="প্রকাশ তুলে নিন"
+        danger
+        busy={isPending}
+        onCancel={() => setShowUnpublishConfirm(false)}
+        onConfirm={handleUnpublish}
+      >
+        ছাত্ররা আর নম্বর দেখতে পাবে না। লেখা নম্বর সব থেকে যাবে, ঠিক করে আবার প্রকাশ করা যাবে।
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={showPublishConfirm}
+        title="ছাত্রদের কাছে ফলাফল প্রকাশ করবেন?"
+        confirm="প্রকাশ করুন"
+        busy={isPending}
+        onCancel={() => setShowPublishConfirm(false)}
+        onConfirm={handlePublish}
+      >
+        <p>
+          <span className="font-semibold text-text">{exam.name}</span> এর সব ছাত্র সাথে সাথে নিজের পাতায় নম্বর, মেধাক্রম আর মন্তব্য দেখতে পাবে।
+          {isDirty && " সেভ না করা নম্বর আগে সেভ হবে।"}
+        </p>
+        <label htmlFor="publish-note" className="mt-4 block text-sm font-semibold text-muted">
+          ছাত্রদের জন্য একটা কথা (না দিলেও চলে)
+        </label>
+        <input
+          id="publish-note"
+          type="text"
+          value={publishNote}
+          onChange={(e) => setPublishNote(e.target.value)}
+          placeholder="যেমন: সবাইকে অভিনন্দন!"
+          className={cx(inputCls, "mt-1.5")}
+        />
+      </ConfirmDialog>
+
+      {errorMsg && (
+        <Notice tone="danger" icon={AlertTriangle}>
+          {errorMsg}
+        </Notice>
       )}
-
-      {showPublishConfirm && (
-        <div className="p-5 bg-emerald-50/80 border-2 border-emerald-300 rounded-2xl text-emerald-950 space-y-4 shadow-md animate-in zoom-in-95 duration-200">
-          <div className="flex items-start gap-3">
-            <div className="p-2.5 bg-emerald-100 text-emerald-800 rounded-xl shrink-0 mt-0.5">
-              <Send className="h-5 w-5" />
-            </div>
-            <div className="space-y-1 w-full">
-              <h4 className="font-extrabold text-base text-primary">Confirm Publish Results (Double Confirmation)</h4>
-              <p className="text-xs text-muted leading-relaxed font-semibold">
-                You are about to publish the examination results for <strong className="text-primary">{exam.name}</strong>. Once published, all enrolled students will immediately be able to view their marks, rankings, and feedback on their portal.
-              </p>
-              <div className="pt-2">
-                <label htmlFor="publish-note" className="block text-xs font-bold text-primary mb-1">
-                  Optional Publication Notice / Announcement Note for Students:
-                </label>
-                <input
-                  id="publish-note"
-                  type="text"
-                  value={publishNote}
-                  onChange={(e) => setPublishNote(e.target.value)}
-                  placeholder="e.g. Congratulations to all students for completing the exam!"
-                  className="w-full px-3 py-2 text-xs border border-emerald-300 rounded-xl bg-white text-primary focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
-                />
-              </div>
-            </div>
-          </div>
-          <div className="flex justify-end gap-2 pt-2 border-t border-emerald-200">
-            <button onClick={() => setShowPublishConfirm(false)} disabled={isPending} className="btn-secondary px-4 py-2 text-xs font-bold bg-white">
-              Cancel
-            </button>
-            <button onClick={handlePublish} disabled={isPending} className="inline-flex items-center gap-1.5 bg-emerald-600 text-white px-5 py-2 rounded-xl text-xs font-extrabold hover:bg-emerald-700 disabled:opacity-50 shadow-sm transition-all">
-              {isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-              <span>Confirm & Publish</span>
-            </button>
-          </div>
-        </div>
+      {successMsg && (
+        <Notice tone="success" icon={CircleCheck}>
+          {successMsg}
+        </Notice>
       )}
-
-      {errorMsg && <div className="p-3 bg-red-50 text-red-600 border border-red-200 rounded-lg text-sm">{errorMsg}</div>}
-      {successMsg && <div className="p-3 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-sm">{successMsg}</div>}
 
       {duplicateStudentCount > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-amber-50 text-amber-900 border border-amber-200 rounded-lg text-sm">
-          <span className="flex items-center gap-2">
-            <AlertTriangle size={16} className="text-amber-600 shrink-0" />
-            {duplicateStudentCount} student{duplicateStudentCount === 1 ? " was" : "s were"} scanned more than once; the newest scan is used.
-            Check it isn&apos;t another student&apos;s sheet with the same roll.
-          </span>
-          <Link href={`/teacher/exams/${examId}/omr`} className="font-bold text-amber-900 underline underline-offset-2">
-            Check scans
-          </Link>
-        </div>
+        <Notice
+          tone="warning"
+          icon={AlertTriangle}
+          action={
+            <Link href={`/teacher/exams/${examId}/omr`} className="font-semibold underline underline-offset-2">
+              স্ক্যান দেখুন
+            </Link>
+          }
+        >
+          {bnNum(duplicateStudentCount)} জন ছাত্রের খাতা একবারের বেশি স্ক্যান হয়েছে, নতুনটা ধরা হয়েছে। একই রোলের অন্য কারো খাতা কি না দেখে নিন।
+        </Notice>
       )}
 
       {scanIssueCount > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-amber-50 text-amber-900 border border-amber-200 rounded-lg text-sm">
-          <span className="flex items-center gap-2">
-            <AlertTriangle size={16} className="text-amber-600 shrink-0" />
-            {scanIssueCount} OMR scan{scanIssueCount === 1 ? "" : "s"} could not be put into a result yet (unknown roll, or on hold).
-          </span>
-          <Link href={`/teacher/exams/${examId}/omr`} className="font-bold text-amber-900 underline underline-offset-2">
-            Fix on the OMR page
-          </Link>
-        </div>
-      )}
-
-      {splitMode && mode === "EDIT" && exam.status !== "RESULT_PUBLISHED" && (
-        <p className="text-xs text-gray-500 px-1">
-          MCQ marks fill in by themselves when OMR sheets are scanned (marked OMR). Type CQ marks here; the total is MCQ + CQ.
-        </p>
+        <Notice
+          tone="warning"
+          icon={AlertTriangle}
+          action={
+            <Link href={`/teacher/exams/${examId}/omr`} className="font-semibold underline underline-offset-2">
+              OMR পাতায় ঠিক করুন
+            </Link>
+          }
+        >
+          {bnNum(scanIssueCount)}টা OMR স্ক্যান এখনো কারো নম্বরে বসেনি (রোল মেলেনি, বা আটকে আছে)।
+        </Notice>
       )}
 
       {mode === "VIEW" && (
-        <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-          {/* Exam Configuration */}
-          <div className="bg-white p-5 rounded-xl border border-border shadow-sm">
-            <h3 className="text-sm font-bold text-gray-900 mb-4 flex items-center gap-2">
-              <Calendar size={18} className="text-primary" /> Exam Configuration
-            </h3>
-            <div className="grid grid-cols-2 md:grid-cols-6 gap-4 text-xs font-semibold pt-2 text-primary">
-              <div>
-                <span className="text-[10px] text-muted uppercase font-bold block">Subject Batch</span>
-                <span className="font-extrabold mt-0.5 block">{exam.batches?.name}</span>
-              </div>
-              <div>
-                <span className="text-[10px] text-muted uppercase font-bold block">Exam Type</span>
-                <span className="font-extrabold mt-0.5 block">{exam.exam_type?.replace("_", " ")}</span>
-              </div>
-              <div>
-                <span className="text-[10px] text-muted uppercase font-bold block">Total Marks</span>
-                <span className="font-extrabold mt-0.5 block text-slate-800">{Number(exam.total_marks)}</span>
-              </div>
-              <div>
-                <span className="text-[10px] text-muted uppercase font-bold block">Pass Marks</span>
-                <span className="font-extrabold mt-0.5 block text-rose-700">{Number(exam.pass_marks)}</span>
-              </div>
-              <div>
-                <span className="text-[10px] text-muted uppercase font-bold block">Exam Date</span>
-                <span className="font-extrabold mt-0.5 block">{exam.exam_date}</span>
-              </div>
-              <div>
-                <span className="text-[10px] text-muted uppercase font-bold block">Start & Duration</span>
-                <span className="font-extrabold mt-0.5 block">
-                  {exam.start_time || "N/A"} &bull; {exam.duration ? `${exam.duration} mins` : "N/A"}
-                </span>
-              </div>
-            </div>
+        <div className="qs-rise space-y-6">
+          <Card className="p-5 sm:p-6">
+            <SectionTitle title="পরীক্ষার তথ্য" />
+            <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4 md:grid-cols-3 lg:grid-cols-6">
+              {[
+                { k: "ব্যাচ", v: exam.batches?.name ?? "–" },
+                { k: "ধরন", v: EXAM_TYPE_BN[exam.exam_type] ?? exam.exam_type?.replace("_", " ") },
+                { k: "মোট নম্বর", v: bnMark(total) },
+                { k: "পাস নম্বর", v: bnMark(Number(exam.pass_marks)) },
+                { k: "তারিখ", v: bnDate(exam.exam_date) },
+                {
+                  k: "শুরু ও সময়",
+                  v: `${exam.start_time ? bnNum(exam.start_time.slice(0, 5)) : "–"} · ${exam.duration ? `${bnNum(exam.duration)} মিনিট` : "–"}`,
+                },
+              ].map((f) => (
+                <div key={f.k} className="min-w-0">
+                  <dt className="text-sm text-muted">{f.k}</dt>
+                  <dd className="mt-0.5 text-base font-semibold text-text">{f.v}</dd>
+                </div>
+              ))}
+            </dl>
             {exam.description && (
-              <div className="border-t border-border/20 pt-3 mt-3 text-xs text-muted leading-relaxed font-medium">
-                <span className="text-[10px] text-muted uppercase font-bold block mb-1">Syllabus / Notes</span>
-                {exam.description}
+              <div className="mt-4 border-t border-line pt-4">
+                <p className="text-sm text-muted">সিলেবাস / নোট</p>
+                <p className="mt-1 whitespace-pre-line text-[15px] leading-relaxed text-text">{exam.description}</p>
               </div>
             )}
+          </Card>
+
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+            <Stat label="নম্বর দেওয়া" value={`${bnNum(analytics.graded)}/${bnNum(analytics.totalEnrolled)}`} />
+            <Stat label="গড় নম্বর" value={bnNum(String(analytics.avgMarks))} sub={`মোট ${bnMark(total)}`} />
+            <Stat label="সর্বোচ্চ" value={bnNum(String(analytics.highestScore))} />
+            <Stat label="সর্বনিম্ন" value={bnNum(String(analytics.lowestScore))} />
+            <Stat label="পাসের হার" value={`${bnNum(analytics.passRate)}%`} sub="যাদের নম্বর আছে" />
+            <Stat label="উপস্থিতি" value={`${bnNum(analytics.attendanceRate)}%`} />
           </div>
 
-          {/* Summary Metrics */}
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-            {[
-              { label: "Graded Students", value: `${analytics.graded} / ${analytics.totalEnrolled}` },
-              { label: "Class Average", value: `${analytics.avgMarks} / ${exam.total_marks}` },
-              { label: "Highest Score", value: analytics.highestScore },
-              { label: "Lowest Score", value: analytics.lowestScore },
-              { label: "Pass Rate", value: `${analytics.passRate}% of graded` },
-              { label: "Attendance", value: `${analytics.attendanceRate}%` }
-            ].map((stat, i) => (
-              <div key={i} className="bg-white p-4 rounded-xl border border-border shadow-sm flex flex-col justify-center">
-                <p className="text-xs text-gray-500 uppercase font-semibold">{stat.label}</p>
-                <p className="text-xl font-bold text-gray-900 mt-1">{stat.value}</p>
-              </div>
-            ))}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <Card className="space-y-4 p-5 sm:p-6 lg:col-span-2">
+              <SectionTitle title="নম্বরের ভাগ" hint="কতজন ছাত্র কোন শতকরা ঘরে পড়েছে।" />
+              <MarksDistributionChart data={analytics.distChartData} />
+            </Card>
+            <Card className="space-y-4 p-5 sm:p-6">
+              <SectionTitle title="পাস, ফেল, অনুপস্থিত" />
+              <StatusDonutChart data={analytics.donutData} />
+            </Card>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="bg-white p-5 rounded-xl border border-border shadow-sm">
-                <h3 className="text-sm font-bold text-gray-900 mb-4">Marks Distribution</h3>
-                <MarksDistributionChart data={analytics.distChartData} />
+          <Card className="p-5 sm:p-6">
+            <SectionTitle title="এক নজরে" />
+            <div className="mt-4 grid gap-3 md:grid-cols-3">
+              <div className="rounded-xl bg-success-soft px-4 py-3 text-success-ink">
+                <p className="text-sm font-semibold">সবচেয়ে বেশি নম্বর</p>
+                <p className="mt-1 text-base font-bold">
+                  {analytics.topPerformer
+                    ? `${(analytics.topPerformer as any).name}, ${bnMark((analytics.topPerformer as any).marks)}/${bnMark(total)}`
+                    : "এখনো কেউ নেই"}
+                </p>
               </div>
-              <div className="bg-white p-5 rounded-xl border border-border shadow-sm">
-                <h3 className="text-sm font-bold text-gray-900 mb-4">Status Breakdown</h3>
-                <StatusDonutChart data={analytics.donutData} />
+              <div className="rounded-xl bg-danger-soft px-4 py-3 text-danger-ink">
+                <p className="text-sm font-semibold">সবচেয়ে কম নম্বর</p>
+                <p className="mt-1 text-base font-bold">
+                  {analytics.lowestPerformer
+                    ? `${(analytics.lowestPerformer as any).name}, ${bnMark((analytics.lowestPerformer as any).marks)}/${bnMark(total)}`
+                    : "এখনো কেউ নেই"}
+                </p>
+              </div>
+              <div className="rounded-xl bg-warning-soft px-4 py-3 text-warning-ink">
+                <p className="text-sm font-semibold">খেয়াল রাখুন</p>
+                <p className="mt-1 text-base font-bold">অনুপস্থিত {bnNum(analytics.absent)} জন</p>
+                {analytics.failed > 0 && <p className="mt-0.5 text-[15px]">ফেল {bnNum(analytics.failed)} জন</p>}
               </div>
             </div>
-            <div className="bg-white p-5 rounded-xl border border-border shadow-sm flex flex-col gap-4">
-              <h3 className="text-sm font-bold text-gray-900 border-b pb-2">Teacher Insights</h3>
-              
-              <div className="p-3 bg-emerald-50 border border-emerald-100 rounded-lg">
-                <p className="text-xs font-semibold text-emerald-700 uppercase">Top Performer</p>
-                <p className="text-sm font-bold text-gray-900">{analytics.topPerformer ? `${(analytics.topPerformer as any).name} — ${(analytics.topPerformer as any).marks}/${exam.total_marks}` : "N/A"}</p>
-              </div>
-
-              <div className="p-3 bg-red-50 border border-red-100 rounded-lg">
-                <p className="text-xs font-semibold text-red-700 uppercase">Lowest Score</p>
-                <p className="text-sm font-bold text-gray-900">{analytics.lowestPerformer ? `${(analytics.lowestPerformer as any).name} — ${(analytics.lowestPerformer as any).marks}/${exam.total_marks}` : "N/A"}</p>
-              </div>
-
-              <div className="p-3 bg-orange-50 border border-orange-100 rounded-lg">
-                <p className="text-xs font-semibold text-orange-700 uppercase">Needs Attention</p>
-                <p className="text-sm font-bold text-gray-900">{analytics.absent} absent student{analytics.absent !== 1 && 's'}</p>
-                {analytics.failed > 0 && <p className="text-sm text-gray-700 mt-1">{analytics.failed} student{analytics.failed !== 1 && 's'} failed</p>}
-              </div>
-            </div>
-          </div>
+          </Card>
         </div>
       )}
 
-      {/* Table Section */}
-      <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden flex flex-col">
-        <div className="p-4 border-b border-border bg-gray-50 flex flex-col sm:flex-row gap-3 justify-between items-center">
+      {/* The marks sheet */}
+      <Card className="overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <div className="relative w-full sm:max-w-xs">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-            <input 
-              type="text" placeholder="Search student name or ID..."
-              value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 rounded-lg border border-gray-200 text-sm focus:ring-2 focus:ring-accent/20"
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted" aria-hidden />
+            <input
+              type="search"
+              placeholder="নাম বা আইডি দিয়ে খুঁজুন"
+              aria-label="ছাত্র খুঁজুন"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className={cx(inputCls, "pl-10")}
             />
           </div>
-          <div className="flex items-center gap-2 overflow-x-auto w-full sm:w-auto pb-2 sm:pb-0 hide-scrollbar">
-            {["ALL", "PASSED", "FAILED", "ABSENT", "TOP"].map(f => (
-              <button 
-                key={f} onClick={() => setFilterType(f as any)}
-                className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors ${filterType === f ? 'bg-gray-800 text-white' : 'bg-white border border-gray-200 text-gray-600 hover:bg-gray-100'}`}
-              >
-                {f}
-              </button>
+          <div role="group" aria-label="কাদের দেখাবেন" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:pb-0">
+            {FILTERS.map((f) => (
+              <Chip key={f.id} on={filterType === f.id} onClick={() => setFilterType(f.id)} className="shrink-0">
+                {f.label}
+              </Chip>
             ))}
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left whitespace-nowrap">
-            <thead className="text-xs text-gray-500 uppercase bg-white border-b border-border sticky top-0 z-10">
-              <tr>
-                <th className="px-4 py-3 font-semibold w-16">Rank</th>
-                <th className="px-4 py-3 font-semibold">Student Name</th>
-                <th className="px-4 py-3 font-semibold">Attendance</th>
-                {splitMode && (
-                  <th className="px-4 py-3 font-semibold w-32">
-                    MCQ{partFullMarks ? <span className="normal-case font-normal"> / {partFullMarks.mcq}</span> : null}
-                  </th>
-                )}
-                {splitMode && (
-                  <th className="px-4 py-3 font-semibold w-32">
-                    CQ{partFullMarks ? <span className="normal-case font-normal"> / {partFullMarks.cq}</span> : null}
-                  </th>
-                )}
-                <th className="px-4 py-3 font-semibold w-32">{splitMode ? "Total" : "Obtained Marks"}</th>
-                {mode === "VIEW" && <th className="px-4 py-3 font-semibold">Percentage</th>}
-                {mode === "VIEW" && <th className="px-4 py-3 font-semibold">Grade</th>}
-                <th className="px-4 py-3 font-semibold">Remarks</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {filteredStudents.length === 0 ? (
+        {splitMode && mode === "EDIT" && !published && (
+          <p className="border-b border-line bg-sunken px-4 py-2.5 text-sm text-muted sm:px-5">
+            OMR শিট স্ক্যান হলে MCQ নম্বর নিজে বসে (পাশে OMR লেখা)। CQ নম্বর এখানে লিখুন, মোট হয় MCQ + CQ।
+          </p>
+        )}
+
+        {students.length === 0 ? (
+          <div className="p-4 sm:p-5">
+            <EmptyState icon={Users} title="এই ব্যাচে কোনো ছাত্র নেই">
+              ব্যাচে ছাত্র ভর্তি করলে এখানে তাদের নম্বর লেখা যাবে।
+            </EmptyState>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full whitespace-nowrap text-left text-[15px]">
+              <thead className="sticky top-0 z-10 border-b border-line bg-sunken text-sm text-muted">
                 <tr>
-                  <td colSpan={splitMode ? 9 : 7} className="px-4 py-8 text-center text-gray-500">No students found matching criteria.</td>
+                  <th scope="col" className="w-16 px-4 py-3 font-semibold">মেধা</th>
+                  <th scope="col" className="px-4 py-3 font-semibold">ছাত্র</th>
+                  <th scope="col" className="px-4 py-3 font-semibold">উপস্থিতি</th>
+                  {splitMode && (
+                    <th scope="col" className="w-32 px-4 py-3 font-semibold">
+                      MCQ{partFullMarks ? <span className="font-normal"> / {bnMark(partFullMarks.mcq)}</span> : null}
+                    </th>
+                  )}
+                  {splitMode && (
+                    <th scope="col" className="w-32 px-4 py-3 font-semibold">
+                      CQ{partFullMarks ? <span className="font-normal"> / {bnMark(partFullMarks.cq)}</span> : null}
+                    </th>
+                  )}
+                  <th scope="col" className="w-32 px-4 py-3 font-semibold">{splitMode ? "মোট" : "প্রাপ্ত নম্বর"}</th>
+                  {mode === "VIEW" && <th scope="col" className="px-4 py-3 font-semibold">শতকরা</th>}
+                  {mode === "VIEW" && <th scope="col" className="px-4 py-3 font-semibold">গ্রেড</th>}
+                  <th scope="col" className="px-4 py-3 font-semibold">মন্তব্য</th>
                 </tr>
-              ) : filteredStudents.map((student, idx) => {
-                const isAbsent = student.isAbsent;
-                return (
-                  <tr key={student.studentId} className={`hover:bg-gray-50 transition-colors ${(student as any).status === 'Failed' ? 'bg-red-50/30' : ''}`}>
-                    <td className="px-4 py-3">
-                      {(student as any).rank ? (
-                        <span className={`font-bold ${(student as any).rank <= 3 ? 'text-accent' : 'text-gray-600'}`}>#{(student as any).rank}</span>
-                      ) : "-"}
-                    </td>
-                    <td className="px-4 py-3">
-                      <p className="font-semibold text-gray-900">{student.fullName}</p>
-                      <p className="text-xs text-gray-500">{student.studentCode}</p>
-                    </td>
-                    <td className="px-4 py-3">
-                      {mode === "EDIT" ? (
-                        <select
-                          value={student.record?.attendanceStatus || "PRESENT"}
-                          onChange={(e) => handleUpdateResult(student.studentId, { attendanceStatus: e.target.value as "PRESENT" | "ABSENT", obtainedMarks: e.target.value === "ABSENT" ? null : student.record?.obtainedMarks })}
-                          className={`text-xs rounded-md border-gray-200 py-1.5 focus:ring-accent ${student.record?.attendanceStatus === "ABSENT" ? 'bg-red-50 text-red-700 font-medium' : 'bg-emerald-50 text-emerald-700 font-medium'}`}
-                        >
-                          <option value="PRESENT">Present</option>
-                          <option value="ABSENT">Absent</option>
-                        </select>
-                      ) : (
-                        <span className={`px-2 py-1 rounded text-xs font-medium ${isAbsent ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-700'}`}>
-                          {isAbsent ? "Absent" : "Present"}
-                        </span>
-                      )}
-                    </td>
-                    {splitMode && (
-                      <td className="px-4 py-3">
-                        {mode === "EDIT" ? (
-                          <div className="flex items-center gap-2">
-                            <input
-                              id={`mcq-${student.studentId}`}
-                              type="number"
-                              min="0"
-                              step="0.01"
-                              max={partFullMarks?.mcq ?? exam.total_marks}
-                              value={student.record?.mcqMarks ?? ""}
-                              onChange={(e) => handleUpdateResult(student.studentId, { mcqMarks: e.target.value ? Number(e.target.value) : null })}
-                              onKeyDown={(e) => handleKeyDown(e, student.studentId, "mcq", idx, filteredStudents)}
-                              disabled={isAbsent}
-                              placeholder="-"
-                              aria-label={`MCQ marks for ${student.fullName}`}
-                              className="w-20 px-2 py-1.5 text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-accent focus:border-accent disabled:bg-gray-100 disabled:text-gray-400 font-medium"
-                            />
-                            {omrStudents.has(student.studentId) && (
-                              <span title="From the OMR scan" className="rounded px-1.5 py-0.5 text-[10px] font-bold bg-blue-50 text-blue-700">OMR</span>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="font-medium text-gray-700">
-                            {isAbsent || student.record?.mcqMarks === null || student.record?.mcqMarks === undefined ? "-" : student.record?.mcqMarks}
-                            {!isAbsent && omrStudents.has(student.studentId) && (
-                              <span title="From the OMR scan" className="ml-1.5 rounded px-1.5 py-0.5 text-[10px] font-bold bg-blue-50 text-blue-700">OMR</span>
-                            )}
-                          </span>
-                        )}
-                      </td>
-                    )}
-                    {splitMode && (
-                      <td className="px-4 py-3">
-                        {mode === "EDIT" ? (
-                          <div className="flex items-center gap-2">
-                          <input
-                            id={`cq-${student.studentId}`}
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            max={partFullMarks?.cq ?? exam.total_marks}
-                            value={student.record?.cqMarks ?? ""}
-                            onChange={(e) => handleUpdateResult(student.studentId, { cqMarks: e.target.value ? Number(e.target.value) : null })}
-                            onKeyDown={(e) => handleKeyDown(e, student.studentId, "cq", idx, filteredStudents)}
-                            disabled={isAbsent}
-                            placeholder="-"
-                            aria-label={`CQ marks for ${student.fullName}`}
-                            className="w-20 px-2 py-1.5 text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-accent focus:border-accent disabled:bg-gray-100 disabled:text-gray-400 font-medium"
-                          />
-                          {cqStripStudents.has(student.studentId) && (
-                            <span title="From the scanned CQ strip" className="rounded px-1.5 py-0.5 text-[10px] font-bold bg-pink-50 text-pink-700">Strip</span>
-                          )}
-                          </div>
-                        ) : (
-                          <span className="font-medium text-gray-700">
-                            {isAbsent || student.record?.cqMarks === null || student.record?.cqMarks === undefined ? "-" : student.record?.cqMarks}
-                            {!isAbsent && cqStripStudents.has(student.studentId) && (
-                              <span title="From the scanned CQ strip" className="ml-1.5 rounded px-1.5 py-0.5 text-[10px] font-bold bg-pink-50 text-pink-700">Strip</span>
-                            )}
-                          </span>
-                        )}
-                      </td>
-                    )}
-                    <td className="px-4 py-3">
-                      {mode === "EDIT" && splitMode && !!student.record && (student.record.mcqMarks !== null || student.record.cqMarks !== null) ? (
-                        <span className="font-semibold text-gray-900">
-                          {isAbsent ? "-" : `${student.record?.obtainedMarks ?? 0} / ${exam.total_marks}`}
-                        </span>
-                      ) : mode === "EDIT" ? (
-                        <div className="flex items-center gap-2">
-                          <input
-                            id={`marks-${student.studentId}`}
-                            type="number"
-                            min="0" max={exam.total_marks}
-                            value={student.record?.obtainedMarks ?? ""}
-                            onChange={(e) => handleUpdateResult(student.studentId, { obtainedMarks: e.target.value ? Number(e.target.value) : null })}
-                            onKeyDown={(e) => handleKeyDown(e, student.studentId, "marks", idx, filteredStudents)}
-                            disabled={student.record?.attendanceStatus === "ABSENT"}
-                            placeholder="-"
-                            className="w-20 px-2 py-1.5 text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-accent focus:border-accent disabled:bg-gray-100 disabled:text-gray-400 font-medium"
-                          />
-                          <span className="text-gray-400 text-xs">/ {exam.total_marks}</span>
-                        </div>
-                      ) : (
-                        <span className="font-semibold text-gray-900">
-                          {isAbsent ? "-" : `${student.marks} / ${exam.total_marks}`}
-                        </span>
-                      )}
-                    </td>
-                    {mode === "VIEW" && (
-                      <td className="px-4 py-3 font-medium text-gray-600">
-                        {isAbsent ? "-" : `${(student as any).percentage.toFixed(1)}%`}
-                      </td>
-                    )}
-                    {mode === "VIEW" && (
-                      <td className="px-4 py-3">
-                        <span className={`font-bold ${(student as any).grade === 'F' ? 'text-red-600' : 'text-emerald-600'}`}>
-                          {isAbsent ? "-" : (student as any).grade}
-                        </span>
-                      </td>
-                    )}
-                    <td className="px-4 py-3">
-                      {mode === "EDIT" ? (
-                        <input
-                          id={`remarks-${student.studentId}`}
-                          type="text"
-                          value={student.record?.remarks || ""}
-                          onChange={(e) => handleUpdateResult(student.studentId, { remarks: e.target.value })}
-                          onKeyDown={(e) => handleKeyDown(e, student.studentId, "remarks", idx, filteredStudents)}
-                          placeholder="Optional notes..."
-                          className="w-full sm:w-48 px-2 py-1.5 text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-accent"
-                        />
-                      ) : (
-                        <span className="text-gray-600 text-xs">{student.record?.remarks || "-"}</span>
-                      )}
+              </thead>
+              <tbody className="divide-y divide-line">
+                {filteredStudents.length === 0 ? (
+                  <tr>
+                    <td colSpan={colSpan} className="px-4 py-10 text-center text-muted">
+                      এই খোঁজে কোনো ছাত্র নেই।
                     </td>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        
-        {mode === "EDIT" && exam.status !== "RESULT_PUBLISHED" && (
-          <div className="p-4 border-t border-border bg-gray-50 flex flex-wrap justify-between items-center gap-3 sticky bottom-0 rounded-b-xl shadow-lg z-20">
-            <div className="flex items-center gap-2">
-              {isDirty ? (
-                <span className="text-xs text-amber-600 font-extrabold flex items-center gap-1.5 px-3 py-1.5 bg-amber-50 rounded-lg border border-amber-200">
-                  <AlertTriangle size={15} className="text-amber-600 animate-pulse" />
-                  Unsaved draft marks
-                </span>
-              ) : (
-                <span className="text-xs text-emerald-700 font-bold flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 rounded-lg border border-emerald-200">
-                  <Check size={15} className="text-emerald-600" />
-                  All marks saved
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={handleSaveDraft}
-                disabled={isPending || !isDirty}
-                className="btn-secondary px-5 py-2 flex items-center gap-2 font-bold text-xs bg-white hover:bg-slate-100 disabled:opacity-50 border border-slate-300 shadow-xs"
-              >
-                {isPending ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
-                <span>Save Draft Marks</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowPublishConfirm(true)}
-                disabled={isPending}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2 rounded-xl text-xs font-extrabold flex items-center gap-2 shadow-md transition-all"
-              >
-                <Send size={15} />
-                <span>Publish Results to Students</span>
-              </button>
+                ) : (
+                  filteredStudents.map((student, idx) => {
+                    const isAbsent = student.isAbsent;
+                    const rank = (student as any).rank as number | null;
+                    const failed = (student as any).status === "Failed" && student.hasMarks;
+                    return (
+                      <tr key={student.studentId} className={cx("transition-colors duration-150 hover:bg-sunken", failed && "bg-danger-soft/40")}>
+                        <td className="px-4 py-3">
+                          {rank ? (
+                            <span className={cx("font-bold", rank <= 3 ? "text-primary" : "text-muted")}>{bnNum(rank)}</span>
+                          ) : (
+                            <span className="text-muted">–</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="font-semibold text-text">{student.fullName}</p>
+                          <p className="text-sm text-muted">{student.studentCode}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          {mode === "EDIT" ? (
+                            <select
+                              value={student.record?.attendanceStatus || "PRESENT"}
+                              aria-label={`${student.fullName} এর উপস্থিতি`}
+                              onChange={(e) =>
+                                handleUpdateResult(student.studentId, {
+                                  attendanceStatus: e.target.value as "PRESENT" | "ABSENT",
+                                  obtainedMarks: e.target.value === "ABSENT" ? null : student.record?.obtainedMarks,
+                                })
+                              }
+                              className={cx(
+                                "h-11 rounded-lg border border-line-strong px-2 text-[15px] font-medium focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-soft",
+                                student.record?.attendanceStatus === "ABSENT" ? "bg-danger-soft text-danger-ink" : "bg-card text-text"
+                              )}
+                            >
+                              <option value="PRESENT">উপস্থিত</option>
+                              <option value="ABSENT">অনুপস্থিত</option>
+                            </select>
+                          ) : isAbsent ? (
+                            <Pill tone="neutral">অনুপস্থিত</Pill>
+                          ) : (
+                            <Pill tone="success">উপস্থিত</Pill>
+                          )}
+                        </td>
+                        {splitMode && (
+                          <td className="px-4 py-3">
+                            {mode === "EDIT" ? (
+                              <div className="flex items-center gap-2">
+                                <input
+                                  id={`mcq-${student.studentId}`}
+                                  type="number"
+                                  inputMode="decimal"
+                                  min="0"
+                                  step="0.01"
+                                  max={partFullMarks?.mcq ?? exam.total_marks}
+                                  value={student.record?.mcqMarks ?? ""}
+                                  onChange={(e) => handleUpdateResult(student.studentId, { mcqMarks: e.target.value ? Number(e.target.value) : null })}
+                                  onKeyDown={(e) => handleKeyDown(e, student.studentId, "mcq", idx, filteredStudents)}
+                                  disabled={isAbsent}
+                                  placeholder="–"
+                                  aria-label={`${student.fullName} এর MCQ নম্বর`}
+                                  className={markCell}
+                                />
+                                {omrStudents.has(student.studentId) && (
+                                  <span title="OMR স্ক্যান থেকে">
+                                    <Pill tone="info">OMR</Pill>
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5 font-medium text-text">
+                                {isAbsent || student.record?.mcqMarks === null || student.record?.mcqMarks === undefined ? "–" : bnMark(student.record.mcqMarks)}
+                                {!isAbsent && omrStudents.has(student.studentId) && (
+                                  <span title="OMR স্ক্যান থেকে">
+                                    <Pill tone="info">OMR</Pill>
+                                  </span>
+                                )}
+                              </span>
+                            )}
+                          </td>
+                        )}
+                        {splitMode && (
+                          <td className="px-4 py-3">
+                            {mode === "EDIT" ? (
+                              <div className="flex items-center gap-2">
+                                <input
+                                  id={`cq-${student.studentId}`}
+                                  type="number"
+                                  inputMode="decimal"
+                                  min="0"
+                                  step="0.01"
+                                  max={partFullMarks?.cq ?? exam.total_marks}
+                                  value={student.record?.cqMarks ?? ""}
+                                  onChange={(e) => handleUpdateResult(student.studentId, { cqMarks: e.target.value ? Number(e.target.value) : null })}
+                                  onKeyDown={(e) => handleKeyDown(e, student.studentId, "cq", idx, filteredStudents)}
+                                  disabled={isAbsent}
+                                  placeholder="–"
+                                  aria-label={`${student.fullName} এর CQ নম্বর`}
+                                  className={markCell}
+                                />
+                                {cqStripStudents.has(student.studentId) && (
+                                  <span title="স্ক্যান করা CQ স্ট্রিপ থেকে">
+                                    <Pill tone="primary">স্ট্রিপ</Pill>
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5 font-medium text-text">
+                                {isAbsent || student.record?.cqMarks === null || student.record?.cqMarks === undefined ? "–" : bnMark(student.record.cqMarks)}
+                                {!isAbsent && cqStripStudents.has(student.studentId) && (
+                                  <span title="স্ক্যান করা CQ স্ট্রিপ থেকে">
+                                    <Pill tone="primary">স্ট্রিপ</Pill>
+                                  </span>
+                                )}
+                              </span>
+                            )}
+                          </td>
+                        )}
+                        <td className="px-4 py-3">
+                          {mode === "EDIT" && splitMode && !!student.record && (student.record.mcqMarks !== null || student.record.cqMarks !== null) ? (
+                            <span className="font-semibold text-text">
+                              {isAbsent ? "–" : `${bnMark(student.record?.obtainedMarks ?? 0)} / ${bnMark(total)}`}
+                            </span>
+                          ) : mode === "EDIT" ? (
+                            <div className="flex items-center gap-2">
+                              <input
+                                id={`marks-${student.studentId}`}
+                                type="number"
+                                inputMode="decimal"
+                                min="0"
+                                max={exam.total_marks}
+                                value={student.record?.obtainedMarks ?? ""}
+                                onChange={(e) => handleUpdateResult(student.studentId, { obtainedMarks: e.target.value ? Number(e.target.value) : null })}
+                                onKeyDown={(e) => handleKeyDown(e, student.studentId, "marks", idx, filteredStudents)}
+                                disabled={student.record?.attendanceStatus === "ABSENT"}
+                                placeholder="–"
+                                aria-label={`${student.fullName} এর নম্বর`}
+                                className={markCell}
+                              />
+                              <span className="text-sm text-muted">/ {bnMark(total)}</span>
+                            </div>
+                          ) : (
+                            <span className={cx("font-semibold", failed ? "text-danger" : "text-text")}>
+                              {isAbsent ? "–" : `${bnMark(student.marks)} / ${bnMark(total)}`}
+                            </span>
+                          )}
+                        </td>
+                        {mode === "VIEW" && (
+                          <td className="px-4 py-3 text-muted">{isAbsent || !student.hasMarks ? "–" : `${bnNum((student as any).percentage.toFixed(1))}%`}</td>
+                        )}
+                        {mode === "VIEW" && (
+                          <td className="px-4 py-3">
+                            <span className={cx("font-bold", (student as any).grade === "F" ? "text-danger" : "text-success")}>
+                              {isAbsent ? "–" : (student as any).grade}
+                            </span>
+                          </td>
+                        )}
+                        <td className="px-4 py-3">
+                          {mode === "EDIT" ? (
+                            <input
+                              id={`remarks-${student.studentId}`}
+                              type="text"
+                              value={student.record?.remarks || ""}
+                              onChange={(e) => handleUpdateResult(student.studentId, { remarks: e.target.value })}
+                              onKeyDown={(e) => handleKeyDown(e, student.studentId, "remarks", idx, filteredStudents)}
+                              placeholder="ঐচ্ছিক"
+                              aria-label={`${student.fullName} এর মন্তব্য`}
+                              className="h-11 w-full rounded-lg border border-line-strong bg-card px-3 text-[15px] text-text placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-soft sm:w-48"
+                            />
+                          ) : (
+                            <span className="text-sm text-muted">{student.record?.remarks || "–"}</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {mode === "EDIT" && !published && (
+          <div className="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 border-t border-line bg-card px-4 py-3 shadow-sheet sm:px-5">
+            {isDirty ? (
+              <Pill tone="warning">
+                <AlertTriangle className="h-4 w-4" aria-hidden /> সেভ না করা নম্বর আছে
+              </Pill>
+            ) : (
+              <Pill tone="success">
+                <Check className="h-4 w-4" aria-hidden /> সব নম্বর সেভ করা
+              </Pill>
+            )}
+            <div className="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row">
+              <Btn icon={Check} busy={isPending && !showPublishConfirm} disabled={isPending || !isDirty} onClick={handleSaveDraft}>
+                খসড়া সেভ করুন
+              </Btn>
+              <Btn variant="primary" icon={Send} disabled={isPending} onClick={() => setShowPublishConfirm(true)}>
+                ছাত্রদের কাছে প্রকাশ করুন
+              </Btn>
             </div>
           </div>
         )}
-      </div>
+      </Card>
     </div>
   );
 }

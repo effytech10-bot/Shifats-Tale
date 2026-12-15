@@ -7,6 +7,7 @@ import { loadOmrResultContext, toResultRecord } from "@/lib/exams/omr-result-con
 import Link from "next/link";
 import { ArrowLeft, BarChart3, ScanLine } from "lucide-react";
 import { ExamListActions } from "@/components/dashboard/exam-list-actions";
+import { btnCls } from "@/components/results/result-ui";
 
 interface PageProps {
   params: Promise<{
@@ -71,34 +72,25 @@ export default async function ExamDetailsPage({ params }: PageProps) {
 
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between bg-white p-4 rounded-2xl border border-border/40 shadow-xs">
-        <Link
-          href="/teacher/exams"
-          className="inline-flex items-center gap-2 text-primary hover:text-primary-dark transition-colors font-bold text-xs"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back to Examinations
+    <div className="mx-auto max-w-6xl space-y-4">
+      <div className="font-bengali flex flex-wrap items-center justify-between gap-2">
+        <Link href="/teacher/exams" className={btnCls("ghost")}>
+          <ArrowLeft className="h-5 w-5" aria-hidden />
+          সব পরীক্ষা
         </Link>
-        <div className="flex items-center gap-2">
-          <Link
-            href={`/teacher/exams/${examId}/omr`}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-1.5 text-xs font-bold text-primary hover:bg-bg-soft"
-          >
-            <ScanLine className="h-4 w-4" />
-            OMR sheet
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href={`/teacher/exams/${examId}/omr`} className={btnCls("secondary")}>
+            <ScanLine className="h-5 w-5" aria-hidden />
+            OMR শিট
           </Link>
-          <Link
-            href={`/teacher/exams/${examId}/analysis`}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-1.5 text-xs font-bold text-primary hover:bg-bg-soft"
-          >
-            <BarChart3 className="h-4 w-4" />
+          <Link href={`/teacher/exams/${examId}/analysis`} className={btnCls("secondary")}>
+            <BarChart3 className="h-5 w-5" aria-hidden />
             প্রশ্ন বিশ্লেষণ
           </Link>
           <ExamListActions examId={examId} examName={exam.name} status={exam.status} />
         </div>
       </div>
-      
+
       <ResultsManager 
         examId={examId} 
         exam={exam as any} 

@@ -26,8 +26,9 @@ import {
   type GeneratorDraft,
   type Step,
 } from "@/lib/question-sets/generator";
+import { countQuestions, splitItems } from "@/lib/question-sets/cq";
 import { cardsToItems } from "../../lib/cloud";
-import { buildAnswerKeyPage, buildSetAt, ensureFont, setCodes } from "../../lib/layout";
+import { buildAnswerKeyPage, buildCqPages, buildSetAt, ensureFont, setCodes } from "../../lib/layout";
 import type { Answer, BankItem, ExamConfig, GeneratedSet } from "../../lib/types";
 import { Stepper } from "./Stepper";
 import { PickStep } from "./PickStep";
@@ -45,6 +46,7 @@ export type RecentMap = Record<string, RecentUse>;
 
 export type BuildState =
   | { status: "idle" }
+  /** `code` is the set being made, or "সৃজনশীল" for the creative section */
   | { status: "building"; at: number; total: number; code: string }
   | { status: "ready" }
   | { status: "error"; code: string; message: string };
@@ -84,6 +86,8 @@ export function GeneratorFlow({ taxonomy, incoming, onOpenBank, onOpenExam }: Pr
   const [autoInstruction, setAutoInstruction] = useState(true);
   const [sets, setSets] = useState<GeneratedSet[] | null>(null);
   const [keyPage, setKeyPage] = useState<string | null>(null);
+  /** the creative section's pages (the same in every set), when the paper has creative questions */
+  const [cqPages, setCqPages] = useState<string[] | null>(null);
   const [build, setBuild] = useState<BuildState>({ status: "idle" });
   const [linked, setLinked] = useState<LinkedPaper | null>(null);
   const [recent, setRecent] = useState<RecentMap>({});
@@ -91,8 +95,11 @@ export function GeneratorFlow({ taxonomy, incoming, onOpenBank, onOpenExam }: Pr
   const [answersOpen, setAnswersOpen] = useState(false);
   const [leaveTo, setLeaveTo] = useState<string | null>(null);
 
-  const qCount = useMemo(() => items.reduce((s, it) => s + it.questions.length, 0), [items]);
-  const derived = useMemo(() => (cfg ? withDerived(cfg, qCount, autoInstruction) : null), [cfg, qCount, autoInstruction]);
+  const split = useMemo(() => splitItems(items), [items]);
+  /** MCQ count: the sets, answer keys, OMR and marks per question follow these */
+  const qCount = useMemo(() => countQuestions(split.mcq), [split]);
+  const cqCount = useMemo(() => countQuestions(split.cq), [split]);
+  const derived = useMemo(() => (cfg ? withDerived(cfg, qCount, autoInstruction, cqCount) : null), [cfg, qCount, autoInstruction, cqCount]);
   /** what the built sets depend on: the settings, the questions and their answers */
   const key = useMemo(
     () => (derived ? layoutKey(derived, questionsOf(items).map((q) => `${q.id}:${q.answer}`)) : ""),
@@ -116,7 +123,7 @@ export function GeneratorFlow({ taxonomy, incoming, onOpenBank, onOpenExam }: Pr
     if (!d?.questionIds.length) return;
     void getQuestionsByIdsAction(d.questionIds).then((r) => {
       if (!r.success || !r.data.cards.length) return;
-      const { items: back } = cardsToItems(r.data.cards, taxonomy);
+      const { items: back } = cardsToItems(r.data.cards, taxonomy, { cq: true });
       const meta: Record<string, QMeta> = {};
       for (const c of r.data.cards)
         for (const q of c.questions) {
@@ -127,7 +134,7 @@ export function GeneratorFlow({ taxonomy, incoming, onOpenBank, onOpenExam }: Pr
       setQmeta((cur) => (Object.keys(cur).length ? cur : meta));
       if (d.cfg) {
         const restoredCfg = d.cfg;
-        cfgFor.current = { sig: questionsOf(back).map((q) => q.id).join(), count: back.reduce((s, it) => s + it.questions.length, 0) };
+        cfgFor.current = { sig: questionsOf(back).map((q) => q.id).join(), count: countQuestions(splitItems(back).mcq) };
         setCfg((cur) => cur ?? restoredCfg);
       }
       setAutoInstruction(d.autoInstruction);
@@ -145,6 +152,7 @@ export function GeneratorFlow({ taxonomy, incoming, onOpenBank, onOpenExam }: Pr
     setQmeta({});
     setCfg(null);
     setLinked(null);
+    setCqPages(null);
     setStep(incoming.items.length ? "arrange" : "pick");
     scrollToTop();
   }, [incoming]);
@@ -194,34 +202,54 @@ export function GeneratorFlow({ taxonomy, incoming, onOpenBank, onOpenExam }: Pr
   const token = useRef(0);
   const runBuild = useCallback(async (c: ExamConfig, list: BankItem[], k: string) => {
     const my = ++token.current;
-    const codes = setCodes(c);
+    // MCQ sets from the MCQ questions alone (so their keys and the OMR sheet are as before),
+    // then the creative section once: it is the same in every set
+    const { mcq, cq } = splitItems(list);
+    const codes = mcq.length ? setCodes(c) : [];
+    const steps = codes.length + (cq.length ? 1 : 0);
     const out: GeneratedSet[] = [];
     await ensureFont();
     for (let i = 0; i < codes.length; i++) {
       if (token.current !== my) return;
-      setBuild({ status: "building", at: i + 1, total: codes.length, code: codes[i] });
+      setBuild({ status: "building", at: i + 1, total: steps, code: codes[i] });
       await new Promise((r) => setTimeout(r, 16));
       try {
-        out.push(await buildSetAt(list, c, i));
+        out.push(await buildSetAt(mcq, c, i));
       } catch (e) {
         console.error("question sets: set failed", e);
         if (token.current === my) setBuild({ status: "error", code: codes[i], message: e instanceof Error ? e.message : "" });
         return;
       }
     }
+    let cqOut: string[] | null = null;
+    if (cq.length) {
+      if (token.current !== my) return;
+      setBuild({ status: "building", at: steps, total: steps, code: "সৃজনশীল" });
+      await new Promise((r) => setTimeout(r, 16));
+      try {
+        cqOut = await buildCqPages(cq, c);
+      } catch (e) {
+        console.error("question sets: creative section failed", e);
+        if (token.current === my) setBuild({ status: "error", code: "সৃজনশীল", message: e instanceof Error ? e.message : "" });
+        return;
+      }
+    }
     if (token.current !== my) return;
-    let kp: string;
-    try {
-      kp = await buildAnswerKeyPage(out, c);
-    } catch (e) {
-      console.error("question sets: answer key failed", e);
-      if (token.current === my) setBuild({ status: "error", code: "উত্তরমালা", message: "" });
-      return;
+    let kp: string | null = null;
+    if (out.length) {
+      try {
+        kp = await buildAnswerKeyPage(out, c);
+      } catch (e) {
+        console.error("question sets: answer key failed", e);
+        if (token.current === my) setBuild({ status: "error", code: "উত্তরমালা", message: "" });
+        return;
+      }
     }
     if (token.current !== my) return;
     builtKey.current = k;
     setSets(out);
     setKeyPage(kp);
+    setCqPages(cqOut);
     setBuild({ status: "ready" });
   }, []);
 
@@ -236,7 +264,8 @@ export function GeneratorFlow({ taxonomy, incoming, onOpenBank, onOpenExam }: Pr
   const linkStale = !!linked && linked.key !== key;
 
   // leaving with sets that were made but not joined to an exam asks first
-  const unsaved = !!sets && build.status !== "idle" && (!linked || linkStale) && items.length > 0;
+  // (a paper of creative questions only is printed, not joined: nothing to lose there)
+  const unsaved = !!sets && build.status !== "idle" && (!linked || linkStale) && qCount > 0;
   useEffect(() => {
     if (!unsaved) return;
     const before = (e: BeforeUnloadEvent) => {
@@ -292,10 +321,10 @@ export function GeneratorFlow({ taxonomy, incoming, onOpenBank, onOpenExam }: Pr
     else toast.success(`${bn(ids.length)}টা উত্তর এই কাগজে বসেছে`);
   };
 
-  const unanswered = useMemo(() => questionsOf(items).filter((q) => !q.answer).length, [items]);
+  const unanswered = useMemo(() => questionsOf(split.mcq).filter((q) => !q.answer).length, [split]);
   const done: Partial<Record<Step, string>> = {
-    pick: items.length ? `${bn(qCount)}টা` : undefined,
-    arrange: sets && build.status === "ready" ? `${bn(sets.length)} সেট` : undefined,
+    pick: items.length ? `${bn(qCount + cqCount)}টা` : undefined,
+    arrange: sets && build.status === "ready" ? (sets.length ? `${bn(sets.length)} সেট` : "সৃজনশীল") : undefined,
   };
 
   return (
@@ -335,6 +364,7 @@ export function GeneratorFlow({ taxonomy, incoming, onOpenBank, onOpenExam }: Pr
         <ArrangeStep
           items={items}
           qCount={qCount}
+          cqCount={cqCount}
           cfg={derived}
           rawCfg={cfg}
           setCfg={setCfg}
@@ -343,6 +373,7 @@ export function GeneratorFlow({ taxonomy, incoming, onOpenBank, onOpenExam }: Pr
           chapters={paperNames(items, qmeta).chapters}
           sets={sets}
           keyPage={keyPage}
+          cqPages={cqPages}
           build={build}
           onRetry={retry}
           unanswered={unanswered}
@@ -353,12 +384,13 @@ export function GeneratorFlow({ taxonomy, incoming, onOpenBank, onOpenExam }: Pr
         />
       )}
 
-      {step === "finish" && derived && sets && keyPage && (
+      {step === "finish" && derived && sets && (keyPage || !sets.length) && (
         <FinishStep
           cfg={derived}
           items={items}
           sets={sets}
           keyPage={keyPage}
+          cqPages={cqPages}
           paperKey={key}
           linked={linked}
           stale={linkStale}
@@ -375,7 +407,7 @@ export function GeneratorFlow({ taxonomy, incoming, onOpenBank, onOpenExam }: Pr
         />
       )}
 
-      <MissingAnswersSheet open={answersOpen} items={items} sets={sets} onClose={() => setAnswersOpen(false)} onSave={setAnswers} />
+      <MissingAnswersSheet open={answersOpen} items={split.mcq} sets={sets} onClose={() => setAnswersOpen(false)} onSave={setAnswers} />
 
       <ConfirmDialog
         open={!!leaveTo}
@@ -388,6 +420,7 @@ export function GeneratorFlow({ taxonomy, incoming, onOpenBank, onOpenExam }: Pr
           setLeaveTo(null);
           builtKey.current = "";
           setSets(null);
+          setCqPages(null);
           setBuild({ status: "idle" });
           if (to) router.push(to);
         }}

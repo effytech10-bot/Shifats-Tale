@@ -4,6 +4,7 @@ import { OPTIONS, type Answer, type BankItem, type ExamConfig, type GeneratedSet
 import type { Rect } from "./options";
 import { inkOf, optionChoices, trimmed, type Arranged, type Ink } from "./option-arrange";
 import { commonScale, countPages, flowColumns, type FlowOptions } from "./flow";
+import { cqSectionConfig } from "@/lib/question-sets/cq";
 import { SCAN_BOTTOM, SCAN_SIDE, SCAN_TOP, drawMarkers, drawRollBoxes, toPaperLayout, type ScanCapture } from "./scan";
 
 export const PAGE_W = 1654; // A4 @ 200 dpi
@@ -138,6 +139,9 @@ interface Piece {
   heading?: string;
   /** practice PDF: the answer (and its explanation) printed under a question */
   note?: string;
+  /** a typed creative question: a paragraph of text beside the number column, with its marks at the right */
+  para?: string;
+  mark?: string;
 }
 
 /** The sizes a part can be printed at (one for a plain part, one for each way of laying its options). */
@@ -160,6 +164,15 @@ function wrapText(text: string, width: number, fontPx: number, bold = true): str
   }
   if (cur) lines.push(cur);
   return lines;
+}
+
+/** Like wrapText, but keeps the line breaks the text was typed with (regular weight). */
+function wrapParas(text: string, width: number, fontPx: number): string[] {
+  return text
+    .split(/\n+/)
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .flatMap((t) => wrapText(t, width, fontPx, false));
 }
 
 /** Height of the header block, so the layout knows where questions start. */
@@ -253,7 +266,7 @@ function newPage(cfg: ExamConfig, code: string, pageNo: number) {
       ctx.font = `bold 26px ${FONT}`;
       ctx.fillText(`শ্রেণি: ${cfg.className}`, MX, y + 38);
     }
-    if (!cfg.practice) {
+    if (!cfg.practice && !cfg.cqSection) {
       // set code box (top right)
       ctx.lineWidth = 3;
       ctx.strokeStyle = "#111";
@@ -299,7 +312,11 @@ function newPage(cfg: ExamConfig, code: string, pageNo: number) {
     ctx.textAlign = "left";
     ctx.font = `22px ${FONT}`;
     ctx.fillText(
-      cfg.practice ? [cfg.institution, cfg.title].filter(Boolean).join(" · ") || "প্র্যাকটিস" : `${cfg.institution || cfg.title || "পরীক্ষা"} · সেট ${code}`,
+      cfg.practice
+        ? [cfg.institution, cfg.title].filter(Boolean).join(" · ") || "প্র্যাকটিস"
+        : cfg.cqSection
+          ? `${cfg.institution || cfg.title || "পরীক্ষা"} · সৃজনশীল`
+          : `${cfg.institution || cfg.title || "পরীক্ষা"} · সেট ${code}`,
       MX,
       y + 24,
     );
@@ -308,12 +325,13 @@ function newPage(cfg: ExamConfig, code: string, pageNo: number) {
   return { c, ctx, roll };
 }
 
-function footer(ctx: CanvasRenderingContext2D, code: string, pageNo: number, total: number, practice = false) {
+function footer(ctx: CanvasRenderingContext2D, code: string, pageNo: number, total: number, practice = false, cq = false) {
   if (total < 2) return;
   ctx.fillStyle = "#555";
   ctx.textAlign = "center";
   ctx.font = `18px ${FONT}`;
-  ctx.fillText(practice ? `পৃষ্ঠা ${toBn(pageNo)}/${toBn(total)}` : `সেট ${code} · পৃষ্ঠা ${toBn(pageNo)}/${toBn(total)}`, PAGE_W / 2, PAGE_H - 18);
+  const page = `পৃষ্ঠা ${toBn(pageNo)}/${toBn(total)}`;
+  ctx.fillText(practice ? page : cq ? `সৃজনশীল · ${page}` : `সেট ${code} · ${page}`, PAGE_W / 2, PAGE_H - 18);
 }
 
 /** Hooks for long papers (practice PDFs): each page is handed over as it is drawn instead of kept. */
@@ -409,6 +427,14 @@ export async function buildSet(
       }
       answers.push(answer);
       const qi = qn - 1;
+      if (!parts.length && q.typed) {
+        // a typed creative question: the stem, then ক-ঘ, each a paragraph with its marks at the right
+        if (q.typed.stem) unit.push({ para: q.typed.stem, number: qn });
+        q.typed.parts.forEach((tp, j) =>
+          unit.push({ para: `${tp.label}. ${tp.text}`, mark: tp.marks ? toBn(tp.marks) : undefined, number: j === 0 && !q.typed!.stem ? qn : undefined }),
+        );
+        continue;
+      }
       for (let i = 0; i < parts.length; i++) {
         const p = parts[i];
         const ink = await inkFor(p);
@@ -426,7 +452,7 @@ export async function buildSet(
     pieces.push(unit);
   }
 
-  type Measured = { k: number; h: number; choice: number; lines?: string[]; fontPx?: number; bubble?: number; kind?: "heading" | "note" };
+  type Measured = { k: number; h: number; choice: number; lines?: string[]; fontPx?: number; bubble?: number; kind?: "heading" | "note" | "para" };
   const probe = document.createElement("canvas").getContext("2d")!;
   const gutterOf = (ts: number) => {
     probe.font = `bold ${Math.round(27 * ts)}px ${FONT}`;
@@ -481,6 +507,11 @@ export async function buildSet(
         return { k: 1, h: lines.length * Math.round(fontPx * 1.35) + 2, choice: 0, lines, fontPx, kind: "note" };
       }
       if (pc.own != null) return { k: 1, h: Math.round(textPx * 1.7), choice: 0, bubble: Math.round(textPx * 1.25) };
+      if (pc.para != null) {
+        const markW = pc.mark ? Math.round(textPx * 2) : 0;
+        const lines = wrapParas(pc.para, colW - gutter - markW, textPx);
+        return { k: 1, h: lines.length * Math.round(textPx * 1.45) + Math.round(textPx * 0.2), choice: 0, lines, fontPx: textPx, kind: "para" };
+      }
       if (pc.text != null) {
         const lines = wrapText(pc.text, colW, textPx);
         return { k: 1, h: lines.length * Math.round(textPx * 1.4) + Math.round(textPx * 0.25), choice: 0, lines, fontPx: textPx };
@@ -580,7 +611,7 @@ export async function buildSet(
       const x0 = MX + s.col * (colW + gap);
       const p = pc.part;
       const d = p ? dimsOf(pc)[me.choice] : null;
-      const left = pc.own != null || pc.note != null ? x0 + m.gutter : p && isQ(pc) ? Math.max(x0, x0 + m.gutter - p.numberW * me.k) : x0;
+      const left = pc.own != null || pc.note != null || pc.para != null ? x0 + m.gutter : p && isQ(pc) ? Math.max(x0, x0 + m.gutter - p.numberW * me.k) : x0;
       pagesPlaced[s.page][s.col].push({
         piece: pc,
         x: left,
@@ -638,6 +669,24 @@ export async function buildSet(
           p.me.lines!.forEach((l, i) => ctx.fillText(l, MX + ci * (colW + gap) + colW / 2, p.y + Math.round(fs * 0.25) + i * lh + fs * 1.02));
           continue;
         }
+        if (p.me.kind === "para") {
+          const fs = p.me.fontPx!;
+          const lh = Math.round(fs * 1.45);
+          ctx.fillStyle = "#111";
+          ctx.textAlign = "left";
+          ctx.font = `${fs}px ${FONT}`;
+          p.me.lines!.forEach((l, i) => ctx.fillText(l, p.x, p.y + i * lh + fs * 1.02));
+          if (p.piece.mark) {
+            ctx.textAlign = "right";
+            ctx.fillText(p.piece.mark, MX + ci * (colW + gap) + colW, p.y + fs * 1.02);
+          }
+          if (p.piece.number != null) {
+            ctx.textAlign = "left";
+            ctx.font = `bold ${m.numSize}px ${FONT}`;
+            ctx.fillText(`${toBn(p.piece.number)}.`, MX + ci * (colW + gap), p.y + fs * 1.02);
+          }
+          continue;
+        }
         if (p.me.kind === "note") {
           const fs = p.me.fontPx!;
           const lh = Math.round(fs * 1.35);
@@ -674,7 +723,7 @@ export async function buildSet(
         }
       }
     }
-    footer(ctx, code, pi + 1, printedTotal, !!cfg.practice);
+    footer(ctx, code, pi + 1, printedTotal, !!cfg.practice, !!cfg.cqSection);
     if (cfg.scannable && total === 1) scan = toPaperLayout(ctx, cap);
     if (hooks.onPage) await hooks.onPage(c, pi, total);
     else urls.push(c.toDataURL("image/jpeg", 0.92));
@@ -697,6 +746,16 @@ export function buildSetAt(items: BankItem[], cfg: ExamConfig, i: number): Promi
   const original = i === 0 && cfg.firstSetOriginal;
   const order = original || cfg.shuffleQuestions === false ? items : shuffled(items, cfg.seed + i * 7919);
   return buildSet(order, cfg, code, original ? null : cfg.seed + i * 104729);
+}
+
+/**
+ * The creative (সৃজনশীল) section of a paper: its own pages, the same for every set, with the
+ * section's name, time, full marks and "answer any N" line in the header.
+ */
+export async function buildCqPages(items: BankItem[], cfg: ExamConfig): Promise<string[]> {
+  if (!items.length) return [];
+  const count = items.reduce((s, it) => s + it.questions.length, 0);
+  return (await buildSet(items, cqSectionConfig(cfg, count), "", null)).pages;
 }
 
 export async function buildAllSets(items: BankItem[], cfg: ExamConfig): Promise<GeneratedSet[]> {

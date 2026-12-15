@@ -3,6 +3,9 @@
  * Step 3: print or download every set and the answer key, and join the paper to an exam:
  * the answer keys become the exam's OMR keys, students fill the exam's OMR sheet, the app
  * grades it and the marks go to each student's result by roll.
+ * Creative questions print after every set or as a paper of their own; they are never on the
+ * OMR sheet, their marks come from the exam's CQ strip or stickers. A paper with only creative
+ * questions is printed and has nothing to join.
  */
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -21,6 +24,7 @@ import { bn, bnNum, fullMarksOf, isBankId, omrProblems } from "@/lib/question-se
 import { matchPaperToExam, type ExamMatch } from "@/lib/question-sets/exam-match";
 import { ROLL_DIGIT_OPTIONS } from "@/lib/omr/roll";
 import { download, pagesToPdf, printPages } from "../../lib/output";
+import { cqFullMarks, splitItems } from "@/lib/question-sets/cq";
 import type { BankItem, ExamConfig, GeneratedSet } from "../../lib/types";
 import { AnswerKeyTable } from "./AnswerKeyTable";
 import { fileBase } from "./ArrangeStep";
@@ -40,7 +44,10 @@ interface Props {
   cfg: ExamConfig;
   items: BankItem[];
   sets: GeneratedSet[];
-  keyPage: string;
+  /** null when the paper has no MCQ */
+  keyPage: string | null;
+  /** the creative section's pages, null when there are no creative questions */
+  cqPages: string[] | null;
   paperKey: string;
   linked: LinkedPaper | null;
   stale: boolean;
@@ -49,10 +56,20 @@ interface Props {
   onOpenExam: (examId: string) => void;
 }
 
-export function FinishStep({ cfg, items, sets, keyPage, paperKey, linked, stale, onLinked, onBack, onOpenExam }: Props) {
+export function FinishStep({ cfg, items, sets, keyPage, cqPages, paperKey, linked, stale, onLinked, onBack, onOpenExam }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
-  const qCount = sets[0]?.answers.length ?? 0;
-  const allPages = useMemo(() => sets.flatMap((s) => s.pages), [sets]);
+  const qCount = sets.length ? (sets[0]?.answers.length ?? 0) : 0;
+  const cqP = useMemo(() => cqPages ?? [], [cqPages]);
+  const hasCq = cqP.length > 0 && !!cfg.cq;
+  // creative pages follow every set, or stand as a paper of their own (always so with no MCQ)
+  const cqInSets = hasCq && qCount > 0 && cfg.cq?.withSets !== false;
+  const pagesOf = (s: GeneratedSet) => (cqInSets ? [...s.pages, ...cqP] : s.pages);
+  const allPages = useMemo(
+    () => [...sets.flatMap((s) => (cqInSets ? [...s.pages, ...cqP] : s.pages)), ...(hasCq && !cqInSets ? cqP : [])],
+    [sets, cqInSets, hasCq, cqP]
+  );
+  const keyPages = keyPage && qCount ? [keyPage] : [];
+  const cqFull = hasCq && cfg.cq ? cqFullMarks(cfg.cq) : 0;
   const base = fileBase(cfg);
 
   const run = async (what: string, fn: () => Promise<void>) => {
@@ -99,7 +116,7 @@ export function FinishStep({ cfg, items, sets, keyPage, paperKey, linked, stale,
           কাগজ সাজানোতে ফিরুন
         </Btn>
         <h2 className="text-xl font-bold text-text sm:text-2xl">
-          {cfg.title} · {bn(sets.length)} সেট তৈরি
+          {cfg.title} · {qCount ? `${bn(sets.length)} সেট তৈরি` : "সৃজনশীল প্রশ্নপত্র তৈরি"}
         </h2>
       </div>
 
@@ -109,16 +126,19 @@ export function FinishStep({ cfg, items, sets, keyPage, paperKey, linked, stale,
             <div className="flex flex-wrap items-center gap-3">
               <h3 className="flex-1 text-lg font-bold text-text">প্রশ্নপত্র</h3>
               <Btn icon={Printer} busy={busy === "all-print"} onClick={() => print(allPages, "all-print")}>
-                সব সেট প্রিন্ট
+                {qCount ? "সব সেট প্রিন্ট" : "প্রিন্ট"}
               </Btn>
               <Btn
                 icon={FileDown}
                 busy={busy === `${base} - সব সেট.pdf`}
-                onClick={() => pdf([...allPages, keyPage], `${base} - সব সেট.pdf`, "সব সেট আর উত্তরমালার PDF নামানো হয়েছে")}
+                onClick={() =>
+                  pdf([...allPages, ...keyPages], `${base} - সব সেট.pdf`, keyPages.length ? "সব সেট আর উত্তরমালার PDF নামানো হয়েছে" : "প্রশ্নপত্রের PDF নামানো হয়েছে")
+                }
               >
-                সব সেট + উত্তরমালা PDF
+                {keyPages.length ? "সব সেট + উত্তরমালা PDF" : "পুরো PDF"}
               </Btn>
             </div>
+            {cqInSets && <p className="text-sm text-muted">সৃজনশীলের {bn(cqP.length)} পৃষ্ঠা প্রতিটা সেটের শেষে আছে।</p>}
             <ul className="grid gap-3 sm:grid-cols-2">
               {sets.map((s) => (
                 <li key={s.code} className="flex items-center gap-4 rounded-2xl border border-line p-3">
@@ -129,26 +149,52 @@ export function FinishStep({ cfg, items, sets, keyPage, paperKey, linked, stale,
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-base font-bold text-text">সেট {s.code}</p>
-                    <p className="text-sm text-muted">{bn(s.pages.length)} পৃষ্ঠা</p>
+                    <p className="text-sm text-muted">{bn(pagesOf(s).length)} পৃষ্ঠা</p>
                   </div>
                   <div className="flex flex-col gap-2 sm:flex-row">
-                    <Btn icon={Printer} aria-label={`সেট ${s.code} প্রিন্ট`} busy={busy === `p-${s.code}`} onClick={() => print(s.pages, `p-${s.code}`)}>
+                    <Btn icon={Printer} aria-label={`সেট ${s.code} প্রিন্ট`} busy={busy === `p-${s.code}`} onClick={() => print(pagesOf(s), `p-${s.code}`)}>
                       প্রিন্ট
                     </Btn>
                     <Btn
                       icon={FileDown}
                       aria-label={`সেট ${s.code} PDF`}
                       busy={busy === `${base} - সেট ${s.code}.pdf`}
-                      onClick={() => pdf(s.pages, `${base} - সেট ${s.code}.pdf`, `সেট ${s.code} PDF নামানো হয়েছে`)}
+                      onClick={() => pdf(pagesOf(s), `${base} - সেট ${s.code}.pdf`, `সেট ${s.code} PDF নামানো হয়েছে`)}
                     >
                       PDF
                     </Btn>
                   </div>
                 </li>
               ))}
+              {hasCq && !cqInSets && (
+                <li className="flex items-center gap-4 rounded-2xl border border-line p-3">
+                  <div className="relative w-16 shrink-0 overflow-hidden rounded bg-card shadow-paper">
+                    { }
+                    <img src={cqP[0]} alt="" className="block w-full" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-base font-bold text-text">সৃজনশীল প্রশ্নপত্র</p>
+                    <p className="text-sm text-muted">{bn(cqP.length)} পৃষ্ঠা · সব সেটে একই</p>
+                  </div>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <Btn icon={Printer} aria-label="সৃজনশীল প্রিন্ট" busy={busy === "p-cq"} onClick={() => print(cqP, "p-cq")}>
+                      প্রিন্ট
+                    </Btn>
+                    <Btn
+                      icon={FileDown}
+                      aria-label="সৃজনশীল PDF"
+                      busy={busy === `${base} - সৃজনশীল.pdf`}
+                      onClick={() => pdf(cqP, `${base} - সৃজনশীল.pdf`, "সৃজনশীল PDF নামানো হয়েছে")}
+                    >
+                      PDF
+                    </Btn>
+                  </div>
+                </li>
+              )}
             </ul>
           </Card>
 
+          {keyPage && qCount > 0 && (
           <Card className="space-y-4 p-5">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="flex-1 text-lg font-bold text-text">উত্তরমালা</h3>
@@ -164,22 +210,39 @@ export function FinishStep({ cfg, items, sets, keyPage, paperKey, linked, stale,
             </div>
             <AnswerKeyTable sets={sets} compact />
           </Card>
+          )}
         </div>
 
         <aside className="lg:sticky lg:top-4 lg:self-start">
-          <LinkExamCard
-            cfg={cfg}
-            items={items}
-            sets={sets}
-            qCount={qCount}
-            paperKey={paperKey}
-            linked={stale ? null : linked}
-            stale={stale}
-            makePdf={() => pagesToPdf([...allPages, keyPage])}
-            onLinked={onLinked}
-            onBack={onBack}
-            onOpenExam={onOpenExam}
-          />
+          {qCount > 0 ? (
+            <LinkExamCard
+              cfg={cfg}
+              items={items}
+              sets={sets}
+              qCount={qCount}
+              cqFull={cqFull}
+              paperKey={paperKey}
+              linked={stale ? null : linked}
+              stale={stale}
+              makePdf={() => pagesToPdf([...allPages, ...keyPages])}
+              onLinked={onLinked}
+              onBack={onBack}
+              onOpenExam={onOpenExam}
+            />
+          ) : (
+            <Card className="space-y-3 p-5">
+              <h3 className="text-lg font-bold text-text">শুধু প্রিন্ট</h3>
+              <p className="text-[15px] text-muted">
+                এই কাগজে MCQ নেই, তাই OMR-এ যুক্ত করার কিছু নেই। খাতা দেখে নম্বর দিন, তারপর পরীক্ষার OMR পাতায় “CQ খাতার স্ট্রিপ” বা হাতে লেখা স্টিকার স্ক্যান করলে নম্বর রোল ধরে রেজাল্টে যাবে।
+              </p>
+              <Link
+                href="/teacher/exams"
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-line-strong bg-card px-4 text-base font-semibold text-text hover:bg-sunken sm:min-h-10"
+              >
+                <ClipboardList className="h-4 w-4" aria-hidden /> পরীক্ষার পাতা
+              </Link>
+            </Card>
+          )}
         </aside>
       </div>
     </div>
@@ -191,6 +254,7 @@ function LinkExamCard({
   items,
   sets,
   qCount,
+  cqFull,
   paperKey,
   linked,
   stale,
@@ -203,6 +267,8 @@ function LinkExamCard({
   items: BankItem[];
   sets: GeneratedSet[];
   qCount: number;
+  /** full marks of the creative section; 0 when there is none */
+  cqFull: number;
   paperKey: string;
   linked: LinkedPaper | null;
   stale: boolean;
@@ -264,6 +330,8 @@ function LinkExamCard({
   const negative = cfg.negativeMarks ?? 0;
   const full = fullMarksOf(qCount, marks);
   const overTotal = !!exam && full > exam.totalMarks;
+  // MCQ and creative together above the exam's full marks: worth a word, but not a stop
+  const bothOver = !!exam && cqFull > 0 && !overTotal && full + cqFull > exam.totalMarks;
   const sheetLocked = !!exam?.omr && exam.omr.scans > 0;
   const lockedMismatch =
     sheetLocked && !!exam?.omr && (exam.omr.questionCount !== qCount || exam.omr.setCount !== sets.length || exam.omr.rollDigits !== rollDigits);
@@ -294,7 +362,8 @@ function LinkExamCard({
         rollDigits,
         marksPerQuestion: marks,
         negativeMarks: negative,
-        questionIds: items
+        // MCQ first, so the creative ones are the ones cut off past the limit
+        questionIds: [...splitItems(items).mcq, ...splitItems(items).cq]
           .flatMap((it) => it.questions.map((x) => x.id))
           .filter(isBankId)
           .slice(0, 100),
@@ -343,6 +412,7 @@ function LinkExamCard({
             ["OMR শিট প্রিন্ট করুন", `প্রশ্নপত্রের সাথে প্রতিটা ছাত্রকে এই পরীক্ষার OMR শিট দিন।`],
             ["পরীক্ষা নিন", `ছাত্র শিটে রোল (${bn(linked.rollDigits)} ডিজিট), সেট কোড আর উত্তর ভরাট করবে।`],
             ["অ্যাপে স্ক্যান করুন", "নম্বর রোল মিলিয়ে ছাত্রের রেজাল্টে চলে যাবে।"],
+            ...(cqFull > 0 ? [["সৃজনশীলের নম্বর", "খাতা দেখে নম্বর দিন, পরীক্ষার OMR পাতায় “CQ খাতার স্ট্রিপ” বা স্টিকার স্ক্যান করুন।"]] : []),
           ].map(([t, d], i) => (
             <li key={t} className="flex gap-3">
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary-soft text-[15px] font-bold text-primary">{bn(i + 1)}</span>
@@ -511,6 +581,12 @@ function LinkExamCard({
                 ) : (
                   <p className="mt-1 text-sm text-muted">
                     মোট {bnNum(full)} · পরীক্ষার পূর্ণমান {bn(exam.totalMarks)}
+                  </p>
+                )}
+                {cqFull > 0 && (
+                  <p className={cx("mt-1 text-sm", bothOver ? "font-semibold text-warning-ink" : "text-muted")}>
+                    সৃজনশীল আলাদা {bnNum(cqFull)} · একসাথে {bnNum(full + cqFull)}
+                    {bothOver ? `, পরীক্ষার পূর্ণমান ${bn(exam.totalMarks)}-এর বেশি। সৃজনশীলের নম্বরও এই পরীক্ষায় যোগ হলে পূর্ণমান বাড়িয়ে নিন।` : ""}
                   </p>
                 )}
                 <button type="button" onClick={onBack} className="mt-1 min-h-12 text-sm font-semibold text-primary hover:underline sm:min-h-0">

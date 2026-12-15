@@ -364,7 +364,7 @@ export async function getQuestionsByIds(db: Db, idsInput: unknown): Promise<Bank
   return cardsFor(db, questions);
 }
 
-const poolSchema = z.object({ classId: qbId.nullable().default(null), subjectId: qbId });
+const poolSchema = z.object({ classId: qbId.nullable().default(null), subjectId: qbId, qtype: z.enum(["MCQ", "CQ"]).default("MCQ") });
 
 /** A ready question that can go on a printed paper, as the rule picker sees it. */
 export interface PoolQuestion {
@@ -380,18 +380,20 @@ export const MAX_POOL = 3000;
 export async function generatorPool(db: Db, input: unknown): Promise<PoolQuestion[]> {
   const parsed = poolSchema.safeParse(input);
   if (!parsed.success) throw new BankError(firstIssue(parsed.error));
-  const { classId, subjectId } = parsed.data;
+  const { classId, subjectId, qtype } = parsed.data;
+  const cq = qtype === "CQ";
   let q = db
     .from("qb_questions")
-    .select("id, chapter_id, difficulty, stimulus_id, parts, qtype")
+    .select(cq ? "id, chapter_id, difficulty, stimulus_id, parts, qtype, question_text, cq_parts" : "id, chapter_id, difficulty, stimulus_id, parts, qtype")
     .eq("subject_id", subjectId)
-    .eq("status", "READY")
-    .neq("qtype", "CQ");
+    .eq("status", "READY");
+  q = cq ? q.eq("qtype", "CQ") : q.neq("qtype", "CQ");
   if (classId) q = q.eq("class_id", classId);
   const { data, error } = await q.order("created_at", { ascending: true }).limit(MAX_POOL);
   if (error) dbFail("প্রশ্ন আনা যায়নি", error);
   return (data ?? [])
-    .filter((r: any) => readParts(r.parts).length > 0)
+    // a creative question typed in the bank (no picture) prints as text, so it counts too
+    .filter((r: any) => readParts(r.parts).length > 0 || (cq && (String(r.question_text ?? "").trim() || (Array.isArray(r.cq_parts) && r.cq_parts.length))))
     .map((r: any) => ({
       id: r.id,
       chapterId: r.chapter_id ?? null,

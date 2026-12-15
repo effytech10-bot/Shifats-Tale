@@ -97,7 +97,7 @@ Site PRs (all merged into `main`):
 | #29 | Self exams: teacher sends, student scans in the app and gets marks at once |
 | #30 | Separate "real" and "self exam" tabs on result pages |
 | #31 | Self exam: answer by tapping on the site |
-| this PR | "পরীক্ষা থেকে সরান" on a generator paper's results page: takes a paper off the wrong exam (scanning closes, answer keys cleared; refused once MCQ scans were graded with it) |
+| #34 | "পরীক্ষা থেকে সরান" on a generator paper's results page: takes a paper off the wrong exam (scanning closes, answer keys cleared; refused once MCQ scans were graded with it) |
 
 App PRs that pair with these: #7 (Shifat's Tale tab, pairing, OMR scans; with site #2), #8 (handwritten sticker to Excel), #9 (CQ strips and exam stickers to the site; with site #20 and #22), #10 (QR pairing; with site #25), #11 (student mode; with site #29).
 

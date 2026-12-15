@@ -50,4 +50,4 @@ npx supabase gen types typescript --project-id <project-ref> > src/types/databas
 
 `.github/workflows/ci.yml` runs on every pull request and on pushes to `main`: install, type check, unit tests and build. Lint also runs, but only reports for now, because of older findings that are still being cleaned up.
 
-Note: the `Sync from upstream` workflow replaces this repository's files (including `.github/workflows/`) with the upstream repository's when it runs.
+Note: the old `Sync from upstream` workflow was removed because it overwrote this repository with the upstream one. To bring in upstream changes, merge them by hand on a branch and open a PR (steps in `CLAUDE.md`).

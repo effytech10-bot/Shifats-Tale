@@ -65,7 +65,7 @@ npx playwright test  # tests/e2e, needs a running app and a test database
 2. Question bank: upload a paper (photo or PDF), the browser finds and cuts each question, the teacher gives the answer, chapter and topic, and saves to the bank. Questions with answer and chapter become READY, the rest stay DRAFT. Questions can also be typed by hand (MCQ and CQ).
 3. Optional practice: send bank questions to batches as a read-only practice PDF, or as a self exam (a PDF ending in an OMR sheet with a QR code) that students answer on the site by tapping, or on paper and scanned with the app's student mode. Self-exam marks never go into real results.
 4. Create the exam (`/teacher/exams/new`). Total marks include MCQ and CQ.
-5. Set generator: pick questions (by hand or auto), arrange, print up to 4 sets (ক খ গ ঘ), then "পরীক্ষায় যুক্ত করুন" joins the paper to an exam and writes its answer keys into the exam's OMR config, which opens scanning.
+5. Set generator: pick questions (by hand or auto), arrange, print up to 4 sets (ক খ গ ঘ), then "পরীক্ষায় যুক্ত করুন" joins the paper to an exam and writes its answer keys into the exam's OMR config, which opens scanning. A paper joined to the wrong exam is taken off with "পরীক্ষা থেকে সরান" on its results page (`unlinkQuestionSetPaperAction`).
 6. Exam-day paper: OMR sheets (one per student) and, for CQ, either the CQ bubble strip or the handwritten sticker on each answer script. Print at 100% scale.
 7. Scan with the phone app (paired by QR). Each scan is matched by roll and its mark lands in that student's `exam_results`: the MCQ part from the OMR sheet, the CQ part from the strip or sticker. Scans whose roll does not match wait under "Scans that need you" on `/teacher/omr` and on the exam's OMR page.
 8. Publish results. Students see total, MCQ, CQ, grade, rank, chapter-wise weakness and per-question answers at `/student/results`; teachers see question analysis and each student's history.
@@ -97,6 +97,7 @@ Site PRs (all merged into `main`):
 | #29 | Self exams: teacher sends, student scans in the app and gets marks at once |
 | #30 | Separate "real" and "self exam" tabs on result pages |
 | #31 | Self exam: answer by tapping on the site |
+| this PR | "পরীক্ষা থেকে সরান" on a generator paper's results page: takes a paper off the wrong exam (scanning closes, answer keys cleared; refused once MCQ scans were graded with it) |
 
 App PRs that pair with these: #7 (Shifat's Tale tab, pairing, OMR scans; with site #2), #8 (handwritten sticker to Excel), #9 (CQ strips and exam stickers to the site; with site #20 and #22), #10 (QR pairing; with site #25), #11 (student mode; with site #29).
 

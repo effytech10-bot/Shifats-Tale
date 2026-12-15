@@ -2,9 +2,15 @@
 /** One exam's results from the scanner app: every active student of the batch, with roll, set and marks. */
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, ArrowLeft, Download, FileDown, Printer, RefreshCw, ScanLine, Users } from "lucide-react";
-import { Btn, Card, EmptyState, Notice, Pill, Skeleton, btnCls, cx } from "./ui";
-import { questionSetPaperDownloadAction, questionSetResultsAction, type PaperResults } from "@/app/actions/question-sets";
+import { AlertTriangle, ArrowLeft, Download, FileDown, Printer, RefreshCw, ScanLine, Unlink, Users } from "lucide-react";
+import toast from "react-hot-toast";
+import { Btn, Card, ConfirmDialog, EmptyState, Notice, Pill, Skeleton, btnCls, cx } from "./ui";
+import {
+  questionSetPaperDownloadAction,
+  questionSetResultsAction,
+  unlinkQuestionSetPaperAction,
+  type PaperResults,
+} from "@/app/actions/question-sets";
 import { toBn } from "../lib/layout";
 import { download } from "../lib/output";
 import { SET_LABELS } from "@/lib/question-sets/link";
@@ -25,6 +31,8 @@ export function PaperResultsView({ examId, onBack }: { examId: string; onBack: (
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [confirmUnlink, setConfirmUnlink] = useState(false);
+  const [unlinking, setUnlinking] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -45,6 +53,20 @@ export function PaperResultsView({ examId, onBack }: { examId: string; onBack: (
     setPdfBusy(false);
     if (r.success) window.open(r.data.url, "_blank", "noopener");
     else setError(r.message);
+  };
+
+  const unlink = async () => {
+    setConfirmUnlink(false);
+    setUnlinking(true);
+    const r = await unlinkQuestionSetPaperAction(examId);
+    setUnlinking(false);
+    if (r.success) {
+      toast.success("প্রশ্নপত্রটা পরীক্ষা থেকে সরানো হয়েছে।");
+      onBack();
+    } else {
+      setError(r.message);
+      toast.error("সরানো যায়নি।");
+    }
   };
 
   const scanned = data?.students.filter((s) => s.scannedAt) ?? [];
@@ -107,6 +129,9 @@ export function PaperResultsView({ examId, onBack }: { examId: string; onBack: (
                 onClick={() => download(new Blob([resultsCsv(data)], { type: "text/csv;charset=utf-8" }), `${data.examName.replace(/[\\/:*?"<>|]+/g, " ")} - results.csv`)}
               >
                 Excel (CSV)
+              </Btn>
+              <Btn variant="danger" icon={Unlink} busy={unlinking} onClick={() => setConfirmUnlink(true)}>
+                পরীক্ষা থেকে সরান
               </Btn>
             </div>
           </Card>
@@ -174,6 +199,17 @@ export function PaperResultsView({ examId, onBack }: { examId: string; onBack: (
           )}
         </>
       )}
+      <ConfirmDialog
+        open={confirmUnlink}
+        title="প্রশ্নপত্রটা এই পরীক্ষা থেকে সরাবেন?"
+        confirm="পরীক্ষা থেকে সরান"
+        danger
+        onCancel={() => setConfirmUnlink(false)}
+        onConfirm={() => void unlink()}
+      >
+        {data ? `"${data.title}" আর "${data.examName}" পরীক্ষার সাথে যুক্ত থাকবে না। ` : ""}
+        পরীক্ষার OMR স্ক্যান বন্ধ হবে আর উত্তরমালা খালি হবে, তাই এই প্রশ্নপত্রের উত্তর দিয়ে কারো নম্বর হবে না। ঠিক প্রশ্নপত্রটা জেনারেটর থেকে আবার যুক্ত করা যাবে। ব্যাংকের প্রশ্ন মুছবে না।
+      </ConfirmDialog>
     </div>
   );
 }

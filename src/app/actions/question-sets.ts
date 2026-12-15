@@ -13,6 +13,7 @@ import { loadBatchStudents, normalizeConfigRow } from "@/lib/omr/service";
 import { checkRolls, rollFromStudentCode, suggestRollDigits, ROLL_DIGIT_OPTIONS } from "@/lib/omr/roll";
 import { omrConfigSchema, uuidLike } from "@/lib/omr/validation";
 import { isPaperKeyFor, linkPaperSchema, omrConfigFromPaper, paperKey, type LinkPaperInput } from "@/lib/question-sets/link";
+import { blankAnswerKeys, unlinkBlocker } from "@/lib/question-sets/unlink";
 
 type ActionResult<T = unknown> = { success: true; data: T } | { success: false; message: string };
 
@@ -181,6 +182,63 @@ export async function linkQuestionSetPaperAction(input: LinkPaperInput): Promise
     revalidatePath("/teacher/omr");
     revalidatePath("/teacher/question-sets");
     return { success: true, data: { regraded: saved.regraded } };
+  } catch (err) {
+    return fail(errorMessage(err));
+  }
+}
+
+/**
+ * Takes a generator paper off its exam, for a paper joined to the wrong exam.
+ * The paper record goes; the exam keeps its OMR settings, but scanning closes
+ * and its answer keys are cleared, so no sheet is graded with this paper's
+ * answers. Refused once MCQ scans were graded with them.
+ */
+export async function unlinkQuestionSetPaperAction(examId: string): Promise<ActionResult<null>> {
+  try {
+    const { profile } = await requireTeacher();
+    if (!uuidLike.safeParse(examId).success) return fail("পরীক্ষাটা পাওয়া যায়নি।");
+    const admin = createAdminClient();
+    const [{ data: paper }, { data: configRow }, { count: scanCount }] = await Promise.all([
+      admin.from("question_set_papers").select("exam_id, title").eq("exam_id", examId).maybeSingle(),
+      admin.from("omr_exam_configs").select("*").eq("exam_id", examId).maybeSingle(),
+      admin
+        .from("omr_scans")
+        .select("id", { count: "exact", head: true })
+        .eq("exam_id", examId)
+        .eq("kind", "MCQ")
+        .neq("status", "DISCARDED"),
+    ]);
+    if (!paper) return fail("এই পরীক্ষায় কোনো প্রশ্নপত্র যুক্ত নেই।");
+    const blocked = unlinkBlocker(scanCount ?? 0);
+    if (blocked) return fail(blocked);
+
+    let configAfter: Record<string, unknown> | null = null;
+    if (configRow) {
+      const change = {
+        scanning_open: false,
+        answer_keys: blankAnswerKeys(Number(configRow.set_count), Number(configRow.question_count)),
+      };
+      const { error } = await admin.from("omr_exam_configs").update(change).eq("exam_id", examId);
+      if (error) return fail(`OMR সেটিং বদলানো যায়নি: ${error.message}`);
+      configAfter = { ...configRow, ...change };
+    }
+
+    const { error } = await admin.from("question_set_papers").delete().eq("exam_id", examId);
+    if (error) return fail(`প্রশ্নপত্রটা সরানো যায়নি: ${error.message}`);
+
+    await createAuditLog({
+      actorProfileId: profile.id,
+      action: "QUESTION_SET_PAPER_UNLINKED",
+      entityType: "question_set_papers",
+      entityId: examId,
+      oldValue: { title: paper.title, omr: configRow ?? null },
+      newValue: { omr: configAfter },
+    });
+    revalidatePath(`/teacher/exams/${examId}`);
+    revalidatePath(`/teacher/exams/${examId}/omr`);
+    revalidatePath("/teacher/omr");
+    revalidatePath("/teacher/question-sets");
+    return { success: true, data: null };
   } catch (err) {
     return fail(errorMessage(err));
   }

@@ -1,3 +1,4 @@
+import { blockStaffFromPage } from "@/lib/staff-guard";
 import React from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -160,6 +161,8 @@ const REPORT_TABS = [
 ] as const;
 
 export default async function TeacherReportsPage({ searchParams }: PageProps) {
+  await blockStaffFromPage("/teacher/reports/academic");
+
   const { profile, destination } = await resolveAuthenticatedDestination();
 
   if (destination !== "TEACHER_DASHBOARD" || !profile || profile.role !== "TEACHER") {

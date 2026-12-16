@@ -14,9 +14,8 @@ test("Current project security repair", async (t) => {
   });
 
   await t.test("centralizes legacy teacher-action authorization", () => {
+    // Teacher-area actions (main teacher and staff).
     const teacherOnlyActionFiles = [
-      "src/app/actions/teacher.ts",
-      "src/app/actions/payments.ts",
       "src/app/actions/exams.ts",
       "src/app/actions/materials.ts",
       "src/app/actions/announcements.ts",
@@ -29,11 +28,29 @@ test("Current project security repair", async (t) => {
       assert.doesNotMatch(source, /resolveAuthenticatedDestination/);
     }
 
+    // Student, batch and payment actions are for the main teacher only.
+    const mainTeacherOnlyActionFiles = [
+      "src/app/actions/teacher.ts",
+      "src/app/actions/payments.ts",
+    ];
+
+    for (const path of mainTeacherOnlyActionFiles) {
+      const source = read(path);
+      assert.match(source, /import \{ requireAdminTeacher \} from "@\/lib\/auth-guards";/);
+      assert.match(source, /await requireAdminTeacher\(\)/);
+      assert.doesNotMatch(source, /await requireTeacher\(\)/);
+      assert.doesNotMatch(source, /resolveAuthenticatedDestination/);
+    }
+
     const profileActions = read("src/app/actions/profiles.ts");
     assert.match(profileActions, /const \{ profile \} = await requireTeacher\(\);/);
     assert.match(
       profileActions,
       /const \{ profile: teacher \} = await requireTeacher\(\);/
+    );
+    assert.match(
+      profileActions,
+      /const \{ profile: teacher \} = await requireAdminTeacher\(\);/
     );
   });
 

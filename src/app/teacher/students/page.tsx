@@ -1,3 +1,4 @@
+import { blockStaffFromPage } from "@/lib/staff-guard";
 import React from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
@@ -19,6 +20,8 @@ interface PageProps {
 }
 
 export default async function TeacherStudentsPage({ searchParams }: PageProps) {
+  await blockStaffFromPage();
+
   const sp = await searchParams;
   const search = sp.search || "";
   const regStatus = sp.regStatus || "";

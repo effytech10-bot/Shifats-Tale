@@ -1,3 +1,4 @@
+import { blockStaffFromPage } from "@/lib/staff-guard";
 import React from "react";
 import { notFound, redirect } from "next/navigation";
 import { resolveAuthenticatedDestination } from "@/lib/supabase/auth";
@@ -12,6 +13,8 @@ interface PageProps {
 }
 
 export default async function TeacherStudentEditPage({ params }: PageProps) {
+  await blockStaffFromPage();
+
   const { studentId } = await params;
   const { profile, destination } = await resolveAuthenticatedDestination();
 

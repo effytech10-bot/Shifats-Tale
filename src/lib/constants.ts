@@ -8,6 +8,7 @@
 export const UserRole = {
   STUDENT: "STUDENT",
   TEACHER: "TEACHER",
+  STAFF: "STAFF",
 } as const;
 
 export type UserRole = typeof UserRole[keyof typeof UserRole];

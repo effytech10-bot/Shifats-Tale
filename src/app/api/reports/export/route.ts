@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAuditLog } from "@/lib/audit";
 import { requireTeacher } from "@/lib/auth-guards";
+import { isAdminTeacherRole } from "@/lib/roles";
 import { rateLimit, getClientIp } from "@/lib/rate-limit";
 import { escapeCSV } from "@/lib/csv";
 
@@ -27,6 +28,12 @@ export async function GET(request: NextRequest) {
     const supabase = await createClient();
     const { searchParams } = new URL(request.url);
     const tab = searchParams.get("tab") || "enrollment";
+
+    // Staff may export exam results only; enrollment and payment lists belong
+    // to the main teacher (student and payment management).
+    if (tab !== "examination" && !isAdminTeacherRole(profile.role)) {
+      return new NextResponse("Forbidden: main teacher access required.", { status: 403 });
+    }
     
     let csvContent = "\uFEFF"; // UTF-8 BOM
     let filename = `report-${tab}.csv`;

@@ -391,6 +391,18 @@ export const teacherGuides = {
     before: { label: "ছাত্রদের তালিকা", href: "/teacher/students" },
     autoOpen: false,
   },
+  staff: {
+    id: "t-staff",
+    title: "Staff অ্যাকাউন্ট",
+    summary: "সহকারীদের জন্য আলাদা লগইন। তারা পরীক্ষা, প্রশ্ন, OMR আর পড়ার পাতাগুলোতে কাজ করতে পারে, কিন্তু ছাত্র, ব্যাচ, পেমেন্ট আর আয়-ব্যয়ের পাতা খুলতে পারে না।",
+    steps: [
+      "নাম, ইমেইল আর অন্তত ৮ অক্ষরের পাসওয়ার্ড দিয়ে **অ্যাকাউন্ট বানান** চাপুন।",
+      "ইমেইল আর পাসওয়ার্ডটা staff-কে নিজে জানিয়ে দিন। তারা সাধারণ লগইন পাতা থেকেই ঢুকবে, আর ঢুকে পরীক্ষার পাতায় পৌঁছাবে।",
+      "কেউ চলে গেলে **লগইন বন্ধ করুন** চাপুন। তার বানানো কিছু মুছে যায় না, আর পরে আবার চালু করা যায়।",
+      "পাসওয়ার্ড ভুলে গেলে **নতুন পাসওয়ার্ড** দিয়ে বদলে দিন।",
+    ],
+    autoOpen: false,
+  },
 } satisfies Record<string, PageGuide>;
 
 const g = teacherGuides;
@@ -401,6 +413,7 @@ export const teacherRules: GuideRule[] = [
   { role: "TEACHER", path: "/teacher/students", guide: g.students },
   { role: "TEACHER", path: "/teacher/students/*/results", guide: g.studentResults },
   { role: "TEACHER", path: "/teacher/batches", guide: g.batches },
+  { role: "TEACHER", path: "/teacher/staff", guide: g.staff },
   { role: "TEACHER", path: "/teacher/exams", guide: g.examList },
   { role: "TEACHER", path: "/teacher/exams/new", guide: g.examNew },
   { role: "TEACHER", path: "/teacher/exams/*", guide: g.examResults },

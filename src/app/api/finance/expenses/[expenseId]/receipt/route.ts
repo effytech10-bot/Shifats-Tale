@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireTeacher } from "@/lib/auth-guards";
+import { requireAdminTeacher } from "@/lib/auth-guards";
 import { generateR2DownloadUrl } from "@/lib/r2";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getClientIp, rateLimit } from "@/lib/rate-limit";
@@ -18,7 +18,7 @@ export async function GET(
   });
 
   try {
-    await requireTeacher();
+    await requireAdminTeacher();
     const ip = await getClientIp();
     await rateLimit(`finance-receipt-${ip}`, 30, 60);
     const { expenseId } = await params;

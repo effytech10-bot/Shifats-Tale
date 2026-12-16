@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { canOpenTeacherPath } from "@/lib/roles";
 import { 
   Users, 
   Home,
@@ -41,9 +42,11 @@ interface SidebarProps {
   onLinkClick?: () => void;
   adminMode?: "coaching" | "website";
   unreadCount?: number;
+  /** Role of the signed-in account: "TEACHER" (main account) or "STAFF". */
+  viewerRole?: string;
 }
 
-interface NavItem {
+export interface NavItem {
   label: string;
   href?: string;
   icon: React.ComponentType<{ className?: string }>;
@@ -70,6 +73,7 @@ export const teacherNavItems: NavItem[] = [
   { label: "Security & Audit Logs", href: "/teacher/audit-logs", icon: ShieldAlert },
   { label: "Notifications", href: "/teacher/notifications", icon: Bell },
   { label: "My Profile", href: "/teacher/profile", icon: User },
+  { label: "Staff Accounts", href: "/teacher/staff", icon: UserCheck },
   { label: "Portal Settings", href: "/teacher/settings", icon: Settings },
   { label: "Go to Home", href: "/", icon: Home },
 ];
@@ -189,7 +193,16 @@ export const websiteAdminNavItems: NavItem[] = [
   { label: "Global Footer", href: "/teacher/website/footer", icon: Settings },
 ];
 
-export function TeacherSidebar({ className, onLinkClick, adminMode = "coaching", unreadCount = 0 }: SidebarProps) {
+/**
+ * Sidebar links this account may open. Staff do not see the main teacher's
+ * pages (overview, students, batches, payments, finance, staff accounts);
+ * the same rule is enforced on the server by src/lib/roles.ts.
+ */
+export function visibleNavItems(items: NavItem[], viewerRole: string): NavItem[] {
+  return items.filter((item) => !item.href || canOpenTeacherPath(viewerRole, item.href.split("?")[0]));
+}
+
+export function TeacherSidebar({ className, onLinkClick, adminMode = "coaching", unreadCount = 0, viewerRole = "TEACHER" }: SidebarProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>({});
@@ -207,7 +220,7 @@ export function TeacherSidebar({ className, onLinkClick, adminMode = "coaching",
 
       {/* Nav links */}
       <nav className="flex-grow p-4 space-y-1 overflow-y-auto">
-        {(adminMode === "website" ? websiteAdminNavItems : teacherNavItems).map((item) => {
+        {visibleNavItems(adminMode === "website" ? websiteAdminNavItems : teacherNavItems, viewerRole).map((item) => {
           const Icon = item.icon;
           const hasSubItems = item.subItems && item.subItems.length > 0;
 

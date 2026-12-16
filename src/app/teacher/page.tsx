@@ -1,3 +1,5 @@
+import { blockStaffFromPage } from "@/lib/staff-guard";
+import { STAFF_HOME } from "@/lib/roles";
 import React from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -26,6 +28,8 @@ import {
 } from "lucide-react";
 
 export default async function TeacherDashboardPage() {
+  await blockStaffFromPage(STAFF_HOME);
+
   const { profile, destination } = await resolveAuthenticatedDestination();
 
   if (destination !== "TEACHER_DASHBOARD" || !profile || profile.role !== "TEACHER") {

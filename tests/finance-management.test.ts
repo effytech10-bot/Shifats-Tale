@@ -92,7 +92,7 @@ test("Finance management", async (t) => {
     const actions = read("src/app/actions/finance.ts");
     const payments = read("src/app/actions/payments.ts");
 
-    assert.match(actions, /await requireTeacher\(\)/);
+    assert.match(actions, /await requireAdminTeacher\(\)/);
     assert.match(actions, /financeExpenseInputSchema\.safeParse/);
     assert.match(actions, /FINANCE_EXPENSE_CREATED/);
     assert.match(actions, /FINANCE_EXPENSE_UPDATED/);
@@ -115,7 +115,7 @@ test("Finance management", async (t) => {
     assert.match(page, /Expected fees and\s+unpaid dues are never counted as income/);
     assert.match(charts, /12-month comparison/);
     assert.match(page, /Where money is going/);
-    assert.match(receiptRoute, /await requireTeacher\(\)/);
+    assert.match(receiptRoute, /await requireAdminTeacher\(\)/);
     assert.match(receiptRoute, /finance\/receipts\//);
     assert.match(exportRoute, /finance_income_ledger/);
     assert.match(exportRoute, /Content-Disposition/);

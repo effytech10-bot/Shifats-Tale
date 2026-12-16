@@ -1,3 +1,4 @@
+import { blockStaffFromPage } from "@/lib/staff-guard";
 import React from "react";
 import { requireTeacher } from "@/lib/auth-guards";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -16,6 +17,8 @@ interface PageProps {
 }
 
 export default async function TeacherStudentPaymentsPage({ params }: PageProps) {
+  await blockStaffFromPage();
+
   // These pages read payment data with the service key, so they check the
   // teacher role themselves instead of relying on the layout alone.
   await requireTeacher();

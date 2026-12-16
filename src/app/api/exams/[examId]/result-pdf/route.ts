@@ -1,3 +1,4 @@
+import { isTeacherAreaRole } from "@/lib/roles";
 import { NextResponse } from "next/server";
 import React from "react";
 import { renderToBuffer } from "@react-pdf/renderer";
@@ -18,7 +19,7 @@ export async function GET(
 
     let data;
 
-    if (profile.role === "TEACHER") {
+    if (isTeacherAreaRole(profile.role)) {
       data = await getExamResultDocumentData(examId);
     } else {
       // A student gets their own result sheet: only for a published exam in a

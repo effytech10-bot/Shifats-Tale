@@ -195,3 +195,17 @@ test("empty optional fields are saved as empty text, never null (the columns are
   const migration = readFileSync("supabase/migrations/20261214000000_practice_sets.sql", "utf8");
   assert.match(migration, /sender_name TEXT NOT NULL DEFAULT ''/);
 });
+
+// ---------------------------------------------------------------- composer
+test("the composer says in words why the send button is off", async () => {
+  const { readFileSync } = await import("node:fs");
+  const view = readFileSync("src/features/question-sets/components/PracticeView.tsx", "utf8");
+  assert.match(view, /const sendHint = busy\s*\? null/);
+  // one hint each for no batch, no PDF, and neither
+  assert.match(view, /!chosen\.size && !built\s*\? '[^']*বাছুন[^']*PDF বানিয়ে দেখো/);
+  assert.match(view, /!chosen\.size\s*\? "[^"]*বাছুন/);
+  assert.match(view, /!built\s*\? '[^']*PDF বানিয়ে দেখো/);
+  // shown above the buttons, to screen readers too
+  assert.match(view, /\{sendHint && \(\s*<p [^>]*aria-live="polite">\s*\{sendHint\}/);
+  assert.ok(view.indexOf("{sendHint &&") < view.indexOf('variant="primary" icon={Send}'), "the hint sits before the send button");
+});

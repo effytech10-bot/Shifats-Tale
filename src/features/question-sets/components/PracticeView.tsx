@@ -326,6 +326,17 @@ function Composer({ items, onCancel, onSent }: { items: BankItem[]; onCancel: ()
   const size = built?.reduce((t, b) => t + b.blob.size, 0) ?? 0;
   const heavy = built?.some((b) => b.blob.size > HEAVY_PDF_BYTES);
   const tooBig = built?.some((b) => b.blob.size > MAX_PDF_BYTES);
+  // Why the send button is off, in words, because a disabled button alone gives no hint. A PDF
+  // that is too big and a build in progress already show their own notices above.
+  const sendHint = busy
+    ? null
+    : !chosen.size && !built
+      ? 'পাঠাতে হলে আগে কোন ব্যাচে যাবে তা বাছুন, তারপর "PDF বানিয়ে দেখো" চাপুন।'
+      : !chosen.size
+        ? "পাঠাতে হলে কোন ব্যাচে যাবে তা বাছুন।"
+        : !built
+          ? 'পাঠানোর আগে "PDF বানিয়ে দেখো" চেপে PDF বানিয়ে নিন। কোনো সেটিং বদলালে আবার বানাতে হয়।'
+          : null;
 
   return (
     <Card className="space-y-5 p-5 sm:p-6">
@@ -516,6 +527,11 @@ function Composer({ items, onCancel, onSent }: { items: BankItem[]; onCancel: ()
         </div>
       )}
 
+      {sendHint && (
+        <p className="text-right text-sm text-muted" aria-live="polite">
+          {sendHint}
+        </p>
+      )}
       <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">
         <Btn icon={built ? RefreshCw : Eye} busy={!!progress && !sending} disabled={busy || examTooBig} onClick={() => void build()}>
           {built ? "আবার বানাও" : "PDF বানিয়ে দেখো"}

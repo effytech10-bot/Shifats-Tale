@@ -134,15 +134,6 @@ export default async function StudentDashboardPage() {
 
   const supabase = await createClient();
 
-  // Fetch coaching center settings for default localization & grading values
-  const { data: settings } = await supabase
-    .from("app_settings")
-    .select("*")
-    .eq("id", true)
-    .single();
-
-  const currency = settings?.default_currency || "BDT";
-
   // Current month and year for billing queries
   const currentDate = new Date();
   const currentMonth = currentDate.getMonth() + 1;
@@ -152,23 +143,78 @@ export default async function StudentDashboardPage() {
     "July", "August", "September", "October", "November", "December"
   ];
   const currentMonthName = monthNames[currentMonth - 1];
+  const todayStr = currentDate.toISOString().split("T")[0];
 
-  // 1. Fetch active enrollments for this student only
-  const { data: enrollments } = await supabase
-    .from("enrollments")
-    .select("*, batches(*)")
-    .eq("student_id", studentProfile.id)
-    .eq("status", "ACTIVE");
+  // The dashboard is the first page a student sees after logging in. Its
+  // queries used to run one after another, each waiting a full round trip to
+  // Supabase. They now run in two parallel rounds: everything that needs only
+  // the student, then everything that needs the student's active batches.
+  const [
+    { data: settings },
+    { data: enrollments },
+    { data: allPayments },
+    { count: unreadCount },
+    { data: assignmentSubmissionRows },
+    { data: results },
+  ] = await Promise.all([
+    // Coaching center settings for default localization & grading values
+    supabase
+      .from("app_settings")
+      .select("*")
+      .eq("id", true)
+      .single(),
+
+    // 1. Active enrollments for this student only
+    supabase
+      .from("enrollments")
+      .select("*, batches(*)")
+      .eq("student_id", studentProfile.id)
+      .eq("status", "ACTIVE"),
+
+    // 2. All payments for the student (current month due & outstanding history due)
+    supabase
+      .from("payments")
+      .select("*, batches(name, code)")
+      .eq("student_id", studentProfile.id),
+
+    // 3. Unread notification count
+    supabase
+      .from("notifications")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", profile.id)
+      .is("read_at", null),
+
+    supabase
+      .from("academic_assignment_submissions")
+      .select("assignment_id,status")
+      .eq("student_id", studentProfile.id),
+
+    // 5. Exam results (only published ones of active batches are shown, below)
+    supabase
+      .from("exam_results")
+      .select(`
+        *,
+        exam:exams (
+          id,
+          name,
+          exam_type,
+          exam_date,
+          total_marks,
+          pass_marks,
+          status,
+          batch_id,
+          batches(name)
+        )
+      `)
+      .eq("student_id", studentProfile.id)
+      .order("created_at", { ascending: false }),
+  ]);
+
+  const currency = settings?.default_currency || "BDT";
 
   const activeEnrollments = enrollments || [];
   const activeBatchCount = activeEnrollments.length;
   const activeBatchIds = activeEnrollments.map((e) => e.batch_id);
-
-  // 2. Fetch all payments for the student (for both current month due & outstanding history due)
-  const { data: allPayments } = await supabase
-    .from("payments")
-    .select("*, batches(name, code)")
-    .eq("student_id", studentProfile.id);
 
   const paymentsList = allPayments || [];
   const currentPayments = paymentsList.filter(
@@ -205,71 +251,61 @@ export default async function StudentDashboardPage() {
     }
   });
 
-  // 3. Fetch unread notification count
-  const { count: unreadCount } = await supabase
-    .from("notifications")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", profile.id)
-    .is("read_at", null);
-
-  // 4. Fetch upcoming examinations (non-draft, date >= today, sorted ascending, limit 5)
-  const todayStr = currentDate.toISOString().split("T")[0];
-  const { data: exams } = activeBatchIds.length > 0
-    ? await supabase
-        .from("exams")
-        .select("*, batches(name)")
-        .in("batch_id", activeBatchIds)
-        .neq("status", "DRAFT")
-        .gte("exam_date", todayStr)
-        .order("exam_date", { ascending: true })
-        .limit(5)
-    : { data: [] };
-
-  const upcomingExams = exams || [];
-
-  const [{ data: assignmentRows }, { data: assignmentSubmissionRows }] = activeBatchIds.length > 0
-    ? await Promise.all([
-        supabase
+  const hasBatches = activeBatchIds.length > 0;
+  const [
+    { data: exams },
+    { data: assignmentRows },
+    { data: materials },
+    { data: announcements },
+  ] = await Promise.all([
+    // 4. Upcoming examinations (non-draft, date >= today, sorted ascending, limit 5)
+    hasBatches
+      ? supabase
+          .from("exams")
+          .select("*, batches(name)")
+          .in("batch_id", activeBatchIds)
+          .neq("status", "DRAFT")
+          .gte("exam_date", todayStr)
+          .order("exam_date", { ascending: true })
+          .limit(5)
+      : { data: [] },
+    hasBatches
+      ? supabase
           .from("academic_assignments")
           .select("id,title,batch_id,due_at,total_marks,batch:batches(name),subject:batch_subjects(name)")
           .in("batch_id", activeBatchIds)
           .eq("status", "PUBLISHED")
           .order("due_at", { ascending: true })
-          .limit(5),
-        supabase
-          .from("academic_assignment_submissions")
-          .select("assignment_id,status")
-          .eq("student_id", studentProfile.id),
-      ])
-    : [{ data: [] }, { data: [] }];
+          .limit(5)
+      : { data: [] },
+    // 6. Recently published study materials (released, unexpired, limit 4)
+    hasBatches
+      ? supabase
+          .from("batch_contents")
+          .select("*, batches(name)")
+          .in("batch_id", activeBatchIds)
+          .eq("status", "PUBLISHED")
+          .order("created_at", { ascending: false })
+      : { data: [] },
+    // 7. Recent announcements (released, unexpired, limit 4)
+    hasBatches
+      ? supabase
+          .from("announcements")
+          .select("*, batches(name), profiles(full_name)")
+          .in("batch_id", activeBatchIds)
+          .eq("status", "PUBLISHED")
+          .order("created_at", { ascending: false })
+      : { data: [] },
+  ]);
+
+  const upcomingExams = exams || [];
+
   const submittedAssignmentIds = new Set(
     (assignmentSubmissionRows || []).map((row) => row.assignment_id)
   );
   const pendingAssignments = (assignmentRows || []).filter(
-    (assignment) => !submittedAssignmentIds.has(assignment.id)
+    (assignment: any) => !submittedAssignmentIds.has(assignment.id)
   );
-
-  // 5. Fetch recently published exam results (limit 10 for insights)
-  const { data: results } = activeBatchIds.length > 0
-    ? await supabase
-        .from("exam_results")
-        .select(`
-          *,
-          exam:exams (
-            id,
-            name,
-            exam_type,
-            exam_date,
-            total_marks,
-            pass_marks,
-            status,
-            batch_id,
-            batches(name)
-          )
-        `)
-        .eq("student_id", studentProfile.id)
-        .order("created_at", { ascending: false })
-    : { data: [] };
 
   const publishedResults = (results || [])
     .filter((r: any) => r.exam && r.exam.status === "RESULT_PUBLISHED" && activeBatchIds.includes(r.exam.batch_id));
@@ -302,36 +338,16 @@ export default async function StudentDashboardPage() {
     }
   }
 
-  // 6. Fetch recently published study materials (released, unexpired, limit 4)
-  const { data: materials } = activeBatchIds.length > 0
-    ? await supabase
-        .from("batch_contents")
-        .select("*, batches(name)")
-        .in("batch_id", activeBatchIds)
-        .eq("status", "PUBLISHED")
-        .order("created_at", { ascending: false })
-    : { data: [] };
-
   const recentMaterials = (materials || [])
-    .filter((m) => {
+    .filter((m: any) => {
       const isReleased = !m.release_at || new Date(m.release_at) <= new Date();
       const isNotExpired = !m.expires_at || new Date(m.expires_at) > new Date();
       return isReleased && isNotExpired;
     })
     .slice(0, 4);
 
-  // 7. Fetch recent announcements (released, unexpired, limit 4)
-  const { data: announcements } = activeBatchIds.length > 0
-    ? await supabase
-        .from("announcements")
-        .select("*, batches(name), profiles(full_name)")
-        .in("batch_id", activeBatchIds)
-        .eq("status", "PUBLISHED")
-        .order("created_at", { ascending: false })
-    : { data: [] };
-
   const recentAnnouncements = (announcements || [])
-    .filter((a) => {
+    .filter((a: any) => {
       const isReleased = !a.release_at || new Date(a.release_at) <= new Date();
       const isNotExpired = !a.expires_at || new Date(a.expires_at) > new Date();
       return isReleased && isNotExpired;

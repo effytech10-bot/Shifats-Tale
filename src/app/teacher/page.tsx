@@ -34,22 +34,129 @@ export default async function TeacherDashboardPage() {
 
   const supabase = await createClient();
 
-  // Fetch coaching center settings for currency and defaults
-  const { data: settings } = await supabase
-    .from("app_settings")
-    .select("*")
-    .eq("id", true)
-    .single();
-
   const currentDate = new Date();
   const currentMonth = currentDate.getMonth() + 1;
   const currentYearVal = currentDate.getFullYear();
   const todayStr = currentDate.toISOString().split("T")[0];
 
-  // 1. Fetch Students count statistics
-  const { data: allStudents } = await supabase
-    .from("student_profiles")
-    .select("id, registration_status, profile:profiles(account_status)");
+  // Every query below is independent, so they all run at the same time.
+  // Run one after another, each waited for a full round trip to Supabase, and
+  // the dashboard (the first page a teacher sees after logging in) waited for
+  // the sum of them all.
+  const [
+    { data: settings },
+    { data: allStudents },
+    { data: activeEnrollments },
+    { data: allBatches },
+    { data: payments },
+    { data: allExams },
+    { count: materialsCount },
+    { data: pendingApprovalsList },
+    { data: unpaidInvoicesList },
+    { data: resultDraftsList },
+    { data: disabledEnrollments },
+    { data: auditLogs },
+  ] = await Promise.all([
+    // Coaching center settings for currency and defaults
+    supabase
+      .from("app_settings")
+      .select("*")
+      .eq("id", true)
+      .single(),
+
+    // 1. Students count statistics
+    supabase
+      .from("student_profiles")
+      .select("id, student_code, registration_status, profile:profiles(account_status, full_name)"),
+
+    // Active enrollments, to count students with no active batches
+    supabase
+      .from("enrollments")
+      .select("student_id")
+      .eq("status", "ACTIVE"),
+
+    // 2. Batches count statistics
+    supabase
+      .from("batches")
+      .select("id, status"),
+
+    // 3. Current month revenues
+    supabase
+      .from("payments")
+      .select("expected_amount, paid_amount, status")
+      .eq("billing_month", currentMonth)
+      .eq("billing_year", currentYearVal),
+
+    // 4. Exam counts and results
+    supabase
+      .from("exams")
+      .select("id, status, exam_date"),
+
+    // 5. Study materials count
+    supabase
+      .from("batch_contents")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "PUBLISHED"),
+
+    // A. Pending student approvals (limit 5)
+    supabase
+      .from("student_profiles")
+      .select("id, student_code, academic_level, institution, registered_at, profile:profiles(full_name, email)")
+      .eq("registration_status", "PENDING")
+      .limit(5),
+
+    // C. Unpaid/Partially Paid Current Month Invoices (limit 5)
+    supabase
+      .from("payments")
+      .select(`
+        id,
+        expected_amount,
+        paid_amount,
+        status,
+        batch:batches(name),
+        student:student_profiles(
+          id,
+          student_code,
+          profile:profiles(full_name)
+        )
+      `)
+      .eq("billing_month", currentMonth)
+      .eq("billing_year", currentYearVal)
+      .in("status", ["UNPAID", "PARTIALLY_PAID"])
+      .limit(5),
+
+    // D. Results waiting for publication (RESULT_DRAFT exams, limit 5)
+    supabase
+      .from("exams")
+      .select("id, name, exam_date, total_marks, batch:batches(name)")
+      .eq("status", "RESULT_DRAFT")
+      .limit(5),
+
+    // E. Recently disabled enrollments (limit 5)
+    supabase
+      .from("enrollments")
+      .select(`
+        id,
+        disabled_at,
+        disable_reason,
+        batch:batches(name),
+        student:student_profiles(
+          id,
+          student_code,
+          profile:profiles(full_name)
+        )
+      `)
+      .eq("status", "DISABLED")
+      .order("disabled_at", { ascending: false })
+      .limit(5),
+
+    // Recent audit logs
+    supabase
+      .from("audit_logs")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(5),
+  ]);
 
   const studentCount = allStudents?.length || 0;
   const pendingCount = allStudents?.filter((s) => s.registration_status === "PENDING").length || 0;
@@ -57,30 +164,12 @@ export default async function TeacherDashboardPage() {
   const activeCount = allStudents?.filter((s) => s.registration_status === "APPROVED" && (s.profile as any)?.account_status === "ACTIVE").length || 0;
   const disabledCount = allStudents?.filter((s) => (s.profile as any)?.account_status === "DISABLED").length || 0;
 
-  // Query active enrollments to count students with no active batches
-  const { data: activeEnrollments } = await supabase
-    .from("enrollments")
-    .select("student_id")
-    .eq("status", "ACTIVE");
-
   const enrolledStudentIds = new Set(activeEnrollments?.map((e) => e.student_id) || []);
   const noActiveBatchCount = allStudents?.filter((s) => s.registration_status === "APPROVED" && !enrolledStudentIds.has(s.id)).length || 0;
-
-  // 2. Fetch Batches count statistics
-  const { data: allBatches } = await supabase
-    .from("batches")
-    .select("id, status");
 
   const totalBatches = allBatches?.length || 0;
   const runningBatches = allBatches?.filter((b) => b.status === "OPEN").length || 0; // open admission running batches
   const openAdmissionBatches = allBatches?.filter((b) => b.status === "OPEN").length || 0;
-
-  // 3. Fetch Current Month Revenues
-  const { data: payments } = await supabase
-    .from("payments")
-    .select("expected_amount, paid_amount, status")
-    .eq("billing_month", currentMonth)
-    .eq("billing_year", currentYearVal);
 
   let expectedRevenue = 0;
   let collectedRevenue = 0;
@@ -96,99 +185,19 @@ export default async function TeacherDashboardPage() {
     }
   });
 
-  // 4. Fetch Exam Counts & Results
-  const { data: allExams } = await supabase
-    .from("exams")
-    .select("id, status, exam_date");
-
   const upcomingExamsCount = allExams?.filter((e) => e.status === "SCHEDULED" && e.exam_date >= todayStr).length || 0;
   const draftResultsCount = allExams?.filter((e) => e.status === "RESULT_DRAFT").length || 0;
   const publishedResultsCount = allExams?.filter((e) => e.status === "RESULT_PUBLISHED").length || 0;
-
-  // 5. Fetch Study Materials count
-  const { count: materialsCount } = await supabase
-    .from("batch_contents")
-    .select("id", { count: "exact", head: true })
-    .eq("status", "PUBLISHED");
-
-  // =========================================================================
-  // PRIORITY ACTIONS QUERIES
-  // =========================================================================
-
-  // A. Pending student approvals (limit 5)
-  const { data: pendingApprovalsList } = await supabase
-    .from("student_profiles")
-    .select("id, student_code, academic_level, institution, registered_at, profile:profiles(full_name, email)")
-    .eq("registration_status", "PENDING")
-    .limit(5);
 
   // B. Students with incomplete enrollment (Approved but 0 active batches, limit 5)
   const incompleteEnrollmentsList = allStudents
     ?.filter((s) => s.registration_status === "APPROVED" && !enrolledStudentIds.has(s.id))
     .slice(0, 5)
-    .map((s) => {
-      // Find full student details
-      const detail = allStudents.find((d) => d.id === s.id) as any;
-      return {
-        id: s.id,
-        fullName: detail?.profile?.full_name || "Unknown Student",
-        studentCode: detail?.student_code,
-      };
-    }) || [];
-
-  // C. Unpaid/Partially Paid Current Month Invoices (limit 5)
-  const { data: unpaidInvoicesList } = await supabase
-    .from("payments")
-    .select(`
-      id,
-      expected_amount,
-      paid_amount,
-      status,
-      batch:batches(name),
-      student:student_profiles(
-        id,
-        student_code,
-        profile:profiles(full_name)
-      )
-    `)
-    .eq("billing_month", currentMonth)
-    .eq("billing_year", currentYearVal)
-    .in("status", ["UNPAID", "PARTIALLY_PAID"])
-    .limit(5);
-
-  // D. Results waiting for publication (RESULT_DRAFT exams, limit 5)
-  const { data: resultDraftsList } = await supabase
-    .from("exams")
-    .select("id, name, exam_date, total_marks, batch:batches(name)")
-    .eq("status", "RESULT_DRAFT")
-    .limit(5);
-
-  // E. Recently disabled enrollments (limit 5)
-  const { data: disabledEnrollments } = await supabase
-    .from("enrollments")
-    .select(`
-      id,
-      disabled_at,
-      disable_reason,
-      batch:batches(name),
-      student:student_profiles(
-        id,
-        student_code,
-        profile:profiles(full_name)
-      )
-    `)
-    .eq("status", "DISABLED")
-    .order("disabled_at", { ascending: false })
-    .limit(5);
-
-  // =========================================================================
-  // RECENT AUDIT LOGS QUERIES
-  // =========================================================================
-  const { data: auditLogs } = await supabase
-    .from("audit_logs")
-    .select("*")
-    .order("created_at", { ascending: false })
-    .limit(5);
+    .map((s) => ({
+      id: s.id,
+      fullName: (s.profile as any)?.full_name || "Unknown Student",
+      studentCode: s.student_code,
+    })) || [];
 
   const actorIds = Array.from(new Set(auditLogs?.map((l) => l.actor_user_id).filter(Boolean) || [])) as string[];
   const actorMap: Record<string, string> = {};

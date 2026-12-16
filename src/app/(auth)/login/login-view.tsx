@@ -2,12 +2,13 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Mail, Lock, Loader2, AlertCircle, Eye, EyeOff } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
+import { safeRedirectPath } from "@/lib/safe-redirect";
 
 export const loginSchema = z.object({
   email: z.string().email("Please enter a valid email address"),
@@ -17,9 +18,8 @@ export const loginSchema = z.object({
 type LoginInput = z.infer<typeof loginSchema>;
 
 export function LoginView() {
-  const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectPath = searchParams.get("redirect") || "";
+  const redirectPath = safeRedirectPath(searchParams.get("redirect"));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -52,15 +52,13 @@ export function LoginView() {
         throw new Error(JSON.stringify(authError));
       }
 
-      // Refresh the page state to sync server components
-      router.refresh();
-      if (redirectPath) {
-        router.push(redirectPath);
-      } else {
-        // Reloading the login page allows the server component to 
-        // resolve the role and redirect to the appropriate dashboard
-        window.location.href = "/login";
-      }
+      // One navigation only. The session cookie is set now, so loading the
+      // requested page, or the login page (whose server component sends the
+      // user to the right dashboard for their role), is enough. An extra
+      // router refresh here used to render the login page on the server a
+      // second time, with all its Supabase calls, just before this reload.
+      // The button keeps showing "Logging in..." until the next page loads.
+      window.location.replace(redirectPath || "/login");
     } catch (err: any) {
       // Map standard Supabase error messages to friendly user-facing messages
       const msg = err.message || "";
@@ -71,7 +69,6 @@ export function LoginView() {
       } else {
         setError("Sign in failed. " + msg);
       }
-    } finally {
       setLoading(false);
     }
   };

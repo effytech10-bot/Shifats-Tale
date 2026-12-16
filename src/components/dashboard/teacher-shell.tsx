@@ -6,19 +6,23 @@ import { TeacherSidebar } from "./teacher-sidebar";
 import { DashboardHeader } from "./dashboard-header";
 import { MobileDashboardNav } from "./mobile-dashboard-nav";
 import { GuideButton, GuideProvider } from "@/components/guide/page-guide";
+import { useUnreadNotificationCount } from "./use-unread-notifications";
 
 interface TeacherShellProps {
   children: React.ReactNode;
   userName: string;
   userEmail: string;
+  profileId?: string | null;
 }
 
 export function TeacherShell({
   children,
   userName,
   userEmail,
+  profileId,
 }: TeacherShellProps) {
   const pathname = usePathname();
+  const unreadCount = useUnreadNotificationCount(profileId);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [adminMode, setAdminMode] = useState<"coaching" | "website">(() => 
     pathname?.startsWith("/teacher/website") ? "website" : "coaching"
@@ -39,6 +43,7 @@ export function TeacherShell({
       <TeacherSidebar 
         className="hidden lg:flex lg:w-64 lg:shrink-0" 
         adminMode={adminMode} 
+        unreadCount={unreadCount}
       />
 
       {/* Mobile sidebar drawer */}
@@ -47,6 +52,7 @@ export function TeacherShell({
         onClose={() => setSidebarOpen(false)}
         role="TEACHER"
         adminMode={adminMode}
+        unreadCount={unreadCount}
       />
 
       {/* Main viewport area */}
@@ -59,6 +65,7 @@ export function TeacherShell({
           onMenuToggle={() => setSidebarOpen(true)}
           adminMode={adminMode}
           onAdminModeChange={setAdminMode}
+          unreadCount={unreadCount}
         />
 
         {/* Scrollable Main Content Container */}

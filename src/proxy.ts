@@ -46,13 +46,16 @@ export default async function proxy(request: NextRequest) {
     },
   });
 
-  // Authoritatively fetch user session details (syncing/refreshing session token cookies)
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Refresh the session cookies when needed and check the access token.
+  // getClaims() verifies the token's signature; with an asymmetric JWT signing
+  // key on the Supabase project it does so locally (no request to Supabase
+  // Auth), so every dashboard page load saves a round trip. Pages still check
+  // the profile in the database themselves (src/lib/supabase/auth.ts).
+  const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
+  const userId = claimsError ? null : claimsData?.claims?.sub ?? null;
 
   // Redirect to login if user attempts to access protected routes without a session
-  if (isProtectedPath && !user) {
+  if (isProtectedPath && !userId) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("redirect", path);
     return NextResponse.redirect(loginUrl);

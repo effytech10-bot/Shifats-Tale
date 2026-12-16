@@ -53,7 +53,7 @@ export default async function StudentLayout({
   const userEmail = profile?.email || "";
 
   return (
-    <StudentShell userName={userName} userEmail={userEmail} activeBatches={activeBatches}>
+    <StudentShell userName={userName} userEmail={userEmail} activeBatches={activeBatches} profileId={profile?.id ?? null}>
       {children}
     </StudentShell>
   );

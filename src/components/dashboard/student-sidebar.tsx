@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
@@ -33,6 +33,7 @@ interface SidebarProps {
   className?: string;
   onLinkClick?: () => void;
   activeBatches?: StudentNavBatch[];
+  unreadCount?: number;
 }
 
 interface NavItem {
@@ -41,50 +42,10 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
 }
 
-export function StudentSidebar({ className, onLinkClick, activeBatches = [] }: SidebarProps) {
+export function StudentSidebar({ className, onLinkClick, activeBatches = [], unreadCount = 0 }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [loggingOut, setLoggingOut] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
-
-  useEffect(() => {
-    const fetchUnreadCount = async () => {
-      try {
-        const { count, error } = await supabase
-          .from("notifications")
-          .select("id", { count: "exact", head: true })
-          .is("read_at", null);
-
-        if (!error && count !== null) {
-          setUnreadCount(count);
-        }
-      } catch (err) {
-        console.error("Failed to fetch unread notification count in student sidebar:", err);
-      }
-    };
-
-    fetchUnreadCount();
-
-    // Subscribe to new/updated notifications
-    const channel = supabase
-      .channel("realtime-student-sidebar-notifications-" + Math.random().toString(36).substring(7))
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "notifications",
-        },
-        () => {
-          fetchUnreadCount();
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, []);
 
   // Dynamic Navigation Items
   const navItems: NavItem[] = [

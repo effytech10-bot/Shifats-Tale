@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { Database } from "../../types/database.types";
 
 export type AuthDestination =
@@ -16,17 +17,37 @@ export interface AuthResolution {
 }
 
 /**
+ * Returns the signed-in user from the session cookie, verified, or null.
+ *
+ * getClaims() checks the access token's signature. When the Supabase project
+ * signs tokens with an asymmetric JWT signing key it does this locally with
+ * cached public keys, so no request goes to Supabase Auth; with the older
+ * shared-secret signing it falls back to the same network check as getUser().
+ * A revoked or deleted account is still stopped by the profile checks below,
+ * which read the database on every request.
+ */
+async function getVerifiedUser(supabase: any): Promise<{ id: string; email?: string } | null> {
+  if (typeof supabase.auth?.getClaims === "function") {
+    const { data, error } = await supabase.auth.getClaims();
+    const sub = data?.claims?.sub;
+    if (error || typeof sub !== "string" || !sub) return null;
+    return { id: sub, email: data.claims.email };
+  }
+
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data?.user) return null;
+  return data.user;
+}
+
+/**
  * Authoritatively resolves the destination page for the currently logged-in user session.
  * Accepts a Supabase client as a parameter, making the logic fully testable.
  */
 export async function resolveUserDestination(supabase: any): Promise<AuthResolution> {
   try {
-    const {
-      data: { user },
-      error: userError,
-    } = await supabase.auth.getUser();
+    const user = await getVerifiedUser(supabase);
 
-    if (userError || !user) {
+    if (!user) {
       return {
         destination: "UNAUTHENTICATED",
         profile: null,
@@ -149,13 +170,24 @@ export async function resolveUserDestination(supabase: any): Promise<AuthResolut
   }
 }
 
+/**
+ * One resolution per server request. A dashboard request renders the layout,
+ * the page and sometimes more server components, and each of them asks for the
+ * session; React's cache() makes them share a single set of Supabase calls
+ * instead of repeating the auth check and profile reads for every component.
+ */
+const resolveForCurrentRequest = cache(async (): Promise<AuthResolution> => {
+  const supabase = await (await import("./server")).createClient();
+  return resolveUserDestination(supabase);
+});
+
 export async function resolveAuthenticatedDestination(
   supabaseOverride?: any
 ): Promise<AuthResolution> {
-  const supabase =
-    supabaseOverride ??
-    (await (await import("./server")).createClient());
+  if (supabaseOverride) {
+    return resolveUserDestination(supabaseOverride);
+  }
 
-  return resolveUserDestination(supabase);
+  return resolveForCurrentRequest();
 }
 

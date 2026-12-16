@@ -1,11 +1,10 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { supabase } from "@/lib/supabase/client";
 import { 
   Users, 
   Home,
@@ -41,6 +40,7 @@ interface SidebarProps {
   className?: string;
   onLinkClick?: () => void;
   adminMode?: "coaching" | "website";
+  unreadCount?: number;
 }
 
 interface NavItem {
@@ -189,66 +189,14 @@ export const websiteAdminNavItems: NavItem[] = [
   { label: "Global Footer", href: "/teacher/website/footer", icon: Settings },
 ];
 
-export function TeacherSidebar({ className, onLinkClick, adminMode = "coaching" }: SidebarProps) {
+export function TeacherSidebar({ className, onLinkClick, adminMode = "coaching", unreadCount = 0 }: SidebarProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const [unreadCount, setUnreadCount] = useState(0);
   const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>({});
 
   const toggleMenu = (label: string) => {
     setExpandedMenus(prev => ({ ...prev, [label]: !prev[label] }));
   };
-
-  useEffect(() => {
-    const fetchUnreadCount = async () => {
-      try {
-        const { data: userData } = await supabase.auth.getUser();
-        if (!userData?.user) return;
-
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("id")
-          .eq("auth_user_id", userData.user.id)
-          .single();
-
-        if (!profile) return;
-
-        const { count, error } = await supabase
-          .from("notifications")
-          .select("id", { count: "exact", head: true })
-          .eq("user_id", profile.id)
-          .is("read_at", null);
-
-        if (!error && count !== null) {
-          setUnreadCount(count);
-        }
-      } catch (err) {
-        console.error("Failed to fetch unread notification count in teacher sidebar:", err);
-      }
-    };
-
-    fetchUnreadCount();
-
-    // Subscribe to new/updated notifications
-    const channel = supabase
-      .channel("realtime-teacher-sidebar-notifications-" + Math.random().toString(36).substring(7))
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "notifications",
-        },
-        () => {
-          fetchUnreadCount();
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, []);
 
   return (
     <div className={cn("flex flex-col h-full bg-primary-dark text-white border-r border-slate-900", className)}>

@@ -31,7 +31,7 @@ export default async function TeacherLayout({
   const userEmail = profile?.email || "";
 
   return (
-    <TeacherShell userName={userName} userEmail={userEmail}>
+    <TeacherShell userName={userName} userEmail={userEmail} profileId={profile?.id ?? null}>
       {children}
     </TeacherShell>
   );

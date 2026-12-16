@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { Menu, LogOut, User, Bell, ChevronDown } from "lucide-react";
 import { GuideButton } from "@/components/guide/page-guide";
 import { cn } from "@/lib/utils";
@@ -14,6 +14,7 @@ interface DashboardHeaderProps {
   userEmail?: string;
   adminMode?: "coaching" | "website";
   onAdminModeChange?: (mode: "coaching" | "website") => void;
+  unreadCount?: number;
 }
 
 export function DashboardHeader({
@@ -23,9 +24,9 @@ export function DashboardHeader({
   userEmail = "user@example.com",
   adminMode = "coaching",
   onAdminModeChange,
+  unreadCount = 0,
 }: DashboardHeaderProps) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
   const router = useRouter();
 
   // Get User Initials
@@ -46,62 +47,6 @@ export function DashboardHeader({
       console.error("Sign out error:", error);
     }
   };
-
-  useEffect(() => {
-    let activeProfileId: string | null = null;
-
-    const fetchUnreadCount = async () => {
-      try {
-        if (!activeProfileId) {
-          const { data: userData } = await supabase.auth.getUser();
-          if (!userData?.user) return;
-
-          const { data: profile } = await supabase
-            .from("profiles")
-            .select("id")
-            .eq("auth_user_id", userData.user.id)
-            .single();
-
-          if (!profile) return;
-          activeProfileId = profile.id;
-        }
-
-        const { count, error } = await supabase
-          .from("notifications")
-          .select("id", { count: "exact", head: true })
-          .eq("user_id", activeProfileId)
-          .is("read_at", null);
-
-        if (!error && count !== null) {
-          setUnreadCount(count);
-        }
-      } catch (err) {
-        console.error("Failed to fetch unread notification count:", err);
-      }
-    };
-
-    fetchUnreadCount();
-
-    // Subscribe to new/updated notifications
-    const channel = supabase
-      .channel("realtime-dashboard-header-notifications-" + Math.random().toString(36).substring(7))
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "notifications",
-        },
-        () => {
-          fetchUnreadCount();
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, []);
 
   return (
     <header className="sticky top-0 z-30 flex h-16 w-full items-center justify-between border-b border-border/40 bg-white/80 px-6 backdrop-blur-md">

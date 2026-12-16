@@ -5,12 +5,14 @@ import { StudentSidebar } from "./student-sidebar";
 import { DashboardHeader } from "./dashboard-header";
 import { MobileDashboardNav } from "./mobile-dashboard-nav";
 import { GuideButton, GuideProvider } from "@/components/guide/page-guide";
+import { useUnreadNotificationCount } from "./use-unread-notifications";
 
 interface StudentShellProps {
   children: React.ReactNode;
   userName: string;
   userEmail: string;
   activeBatches?: any[];
+  profileId?: string | null;
 }
 
 export function StudentShell({
@@ -18,14 +20,16 @@ export function StudentShell({
   userName,
   userEmail,
   activeBatches = [],
+  profileId,
 }: StudentShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const unreadCount = useUnreadNotificationCount(profileId);
 
   return (
     <GuideProvider role="STUDENT">
     <div className="authenticated-shell flex h-screen w-screen bg-bg-soft text-text overflow-hidden">
       {/* Desktop sidebar */}
-      <StudentSidebar className="hidden lg:flex lg:w-64 lg:shrink-0" activeBatches={activeBatches} />
+      <StudentSidebar className="hidden lg:flex lg:w-64 lg:shrink-0" activeBatches={activeBatches} unreadCount={unreadCount} />
 
       {/* Mobile sidebar drawer */}
       <MobileDashboardNav
@@ -33,6 +37,7 @@ export function StudentShell({
         onClose={() => setSidebarOpen(false)}
         role="STUDENT"
         activeBatches={activeBatches}
+        unreadCount={unreadCount}
       />
 
 
@@ -44,6 +49,7 @@ export function StudentShell({
           userName={userName}
           userEmail={userEmail}
           onMenuToggle={() => setSidebarOpen(true)}
+          unreadCount={unreadCount}
         />
 
         {/* Scrollable Main Content Container */}

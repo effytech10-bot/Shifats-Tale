@@ -1,3 +1,4 @@
+import { blockStaffFromPage } from "@/lib/staff-guard";
 import React from "react";
 import { createClient } from "@/lib/supabase/server";
 import { DashboardPageHeader } from "@/components/dashboard/dashboard-page-header";
@@ -6,6 +7,8 @@ import { ArrowLeft } from "lucide-react";
 import { PaymentEntryForm } from "./payment-entry-form";
 
 export default async function NewPaymentPage() {
+  await blockStaffFromPage();
+
   const supabase = await createClient();
 
   // Fetch approved student profiles with their active/valid enrollments and batch fee details

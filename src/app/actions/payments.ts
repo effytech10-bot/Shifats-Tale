@@ -2,7 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireTeacher } from "@/lib/auth-guards";
+import { requireAdminTeacher } from "@/lib/auth-guards";
 import { createAuditLog } from "@/lib/audit";
 import { createNotification } from "@/lib/notifications";
 import { revalidatePath } from "next/cache";
@@ -11,7 +11,7 @@ import { revalidatePath } from "next/cache";
  * Assures the actor is an active teacher.
  */
 async function assertActiveTeacher() {
-  const { profile } = await requireTeacher();
+  const { profile } = await requireAdminTeacher();
   return profile;
 }
 

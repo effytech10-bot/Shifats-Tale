@@ -1,3 +1,4 @@
+import { isTeacherAreaRole } from "@/lib/roles";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, Download, Printer } from "lucide-react";
@@ -19,7 +20,7 @@ export default async function StudentProgressReportPrintPage({
   if (
     destination !== "TEACHER_DASHBOARD" ||
     !profile ||
-    profile.role !== "TEACHER"
+    !isTeacherAreaRole(profile.role)
   ) {
     redirect("/login");
   }

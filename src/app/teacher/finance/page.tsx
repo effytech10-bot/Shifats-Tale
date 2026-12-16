@@ -1,3 +1,4 @@
+import { blockStaffFromPage } from "@/lib/staff-guard";
 import Link from "next/link";
 import {
   ArrowDownRight,
@@ -203,6 +204,8 @@ export default async function FinanceManagementPage({
 }: {
   searchParams: Promise<FinanceSearchParams>;
 }) {
+  await blockStaffFromPage();
+
   await requireTeacher();
   const params = await searchParams;
   const today = getDhakaToday();

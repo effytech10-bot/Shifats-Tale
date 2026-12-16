@@ -1,3 +1,4 @@
+import { blockStaffFromPage } from "@/lib/staff-guard";
 import React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -33,6 +34,8 @@ interface PageProps {
 }
 
 export default async function TeacherBatchDetailsPage({ params, searchParams }: PageProps) {
+  await blockStaffFromPage();
+
   const { batchId } = await params;
   const sp = await searchParams;
   const activeTab = sp.tab || "overview";

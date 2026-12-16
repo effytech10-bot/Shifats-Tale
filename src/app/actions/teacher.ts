@@ -2,7 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireTeacher } from "@/lib/auth-guards";
+import { requireAdminTeacher } from "@/lib/auth-guards";
 import { createAuditLog } from "@/lib/audit";
 import { createNotification, createNotificationForProfile } from "@/lib/notifications";
 import { batchSchema } from "@/lib/validations/batch";
@@ -11,7 +11,7 @@ import { deleteR2File } from "@/lib/r2";
 import { revalidatePath } from "next/cache";
 
 async function assertActiveTeacher() {
-  const { profile } = await requireTeacher();
+  const { profile } = await requireAdminTeacher();
   return profile;
 }
 

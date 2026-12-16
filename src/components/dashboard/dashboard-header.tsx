@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { Menu, LogOut, User, Bell, ChevronDown } from "lucide-react";
 import { GuideButton } from "@/components/guide/page-guide";
 import { cn } from "@/lib/utils";
+import { teacherHomeFor } from "@/lib/roles";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
 
@@ -15,6 +16,8 @@ interface DashboardHeaderProps {
   adminMode?: "coaching" | "website";
   onAdminModeChange?: (mode: "coaching" | "website") => void;
   unreadCount?: number;
+  /** "STAFF" for a staff member in the teacher area. */
+  viewerRole?: string;
 }
 
 export function DashboardHeader({
@@ -25,6 +28,7 @@ export function DashboardHeader({
   adminMode = "coaching",
   onAdminModeChange,
   unreadCount = 0,
+  viewerRole,
 }: DashboardHeaderProps) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const router = useRouter();
@@ -62,7 +66,7 @@ export function DashboardHeader({
         </button>
         <div className="hidden lg:block">
           <span className="text-xs font-bold text-muted uppercase tracking-wider">
-            Portal &bull; {role} AREA
+            Portal &bull; {viewerRole === "STAFF" ? "STAFF" : role} AREA
           </span>
         </div>
       </div>
@@ -76,7 +80,7 @@ export function DashboardHeader({
               type="button"
               onClick={() => {
                 onAdminModeChange?.("coaching");
-                router.push("/teacher");
+                router.push(teacherHomeFor(viewerRole));
               }}
               className={`rounded-lg px-2 py-1 sm:px-3 sm:py-1.5 text-[10px] sm:text-xs font-bold transition-all cursor-pointer ${
                 adminMode === "coaching"

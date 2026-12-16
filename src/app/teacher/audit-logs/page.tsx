@@ -1,3 +1,4 @@
+import { isTeacherAreaRole } from "@/lib/roles";
 import React from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -35,7 +36,7 @@ interface PageProps {
 export default async function TeacherAuditLogsPage({ searchParams }: PageProps) {
   const { profile, destination } = await resolveAuthenticatedDestination();
 
-  if (destination !== "TEACHER_DASHBOARD" || !profile || profile.role !== "TEACHER") {
+  if (destination !== "TEACHER_DASHBOARD" || !profile || !isTeacherAreaRole(profile.role)) {
     redirect("/login");
   }
 

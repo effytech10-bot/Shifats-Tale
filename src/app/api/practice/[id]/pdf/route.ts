@@ -1,3 +1,4 @@
+import { isTeacherAreaRole } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
 import { requireActiveStudent, requireActiveUser } from "@/lib/auth-guards";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -35,7 +36,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     let key: string;
     let title: string;
 
-    if (role === "TEACHER") {
+    if (isTeacherAreaRole(role)) {
       const { data } = await admin.from("practice_sets").select("pdf_key, title").eq("id", id).maybeSingle();
       if (!data) return NextResponse.json({ error: "Not found" }, { status: 404, headers });
       key = data.pdf_key;

@@ -13,6 +13,8 @@ interface TeacherShellProps {
   userName: string;
   userEmail: string;
   profileId?: string | null;
+  /** "TEACHER" for the main account, "STAFF" for a staff member. */
+  viewerRole?: string;
 }
 
 export function TeacherShell({
@@ -20,6 +22,7 @@ export function TeacherShell({
   userName,
   userEmail,
   profileId,
+  viewerRole = "TEACHER",
 }: TeacherShellProps) {
   const pathname = usePathname();
   const unreadCount = useUnreadNotificationCount(profileId);
@@ -44,6 +47,7 @@ export function TeacherShell({
         className="hidden lg:flex lg:w-64 lg:shrink-0" 
         adminMode={adminMode} 
         unreadCount={unreadCount}
+        viewerRole={viewerRole}
       />
 
       {/* Mobile sidebar drawer */}
@@ -53,6 +57,7 @@ export function TeacherShell({
         role="TEACHER"
         adminMode={adminMode}
         unreadCount={unreadCount}
+        viewerRole={viewerRole}
       />
 
       {/* Main viewport area */}
@@ -66,6 +71,7 @@ export function TeacherShell({
           adminMode={adminMode}
           onAdminModeChange={setAdminMode}
           unreadCount={unreadCount}
+          viewerRole={viewerRole}
         />
 
         {/* Scrollable Main Content Container */}

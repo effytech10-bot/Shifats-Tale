@@ -1,3 +1,4 @@
+import { isTeacherAreaRole } from "@/lib/roles";
 import { NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { rateLimit, getClientIp, RateLimitError } from "@/lib/rate-limit";
@@ -59,7 +60,7 @@ export async function POST(request: NextRequest) {
     .select("id, full_name, role, account_status")
     .eq("id", claimed.created_by)
     .maybeSingle();
-  if (!teacher || teacher.role !== "TEACHER" || teacher.account_status !== "ACTIVE") {
+  if (!teacher || !isTeacherAreaRole(teacher.role) || teacher.account_status !== "ACTIVE") {
     return omrError(403, "FORBIDDEN", "The teacher who made this code can no longer pair phones.");
   }
 

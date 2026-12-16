@@ -1,3 +1,4 @@
+import { isTeacherAreaRole } from "@/lib/roles";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
@@ -35,7 +36,7 @@ function formatPercent(value: number) {
 
 export default async function AcademicPerformanceReportPage({ searchParams }: PageProps) {
   const { destination, profile } = await resolveAuthenticatedDestination();
-  if (destination !== "TEACHER_DASHBOARD" || !profile || profile.role !== "TEACHER") {
+  if (destination !== "TEACHER_DASHBOARD" || !profile || !isTeacherAreaRole(profile.role)) {
     redirect("/login");
   }
 

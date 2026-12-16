@@ -1,15 +1,16 @@
 import React from "react";
 import { redirect } from "next/navigation";
+import { teacherHomeFor } from "@/lib/roles";
 import { resolveAuthenticatedDestination } from "@/lib/supabase/auth";
 import { RegisterView } from "./register-view";
 
 export default async function RegisterPage() {
   // Authoritative server-side status resolution
-  const { destination } = await resolveAuthenticatedDestination();
+  const { destination, profile } = await resolveAuthenticatedDestination();
 
   // If already authenticated, redirect immediately based on role/status
   if (destination === "TEACHER_DASHBOARD") {
-    redirect("/teacher");
+    redirect(teacherHomeFor(profile?.role));
   }
   if (destination === "STUDENT_DASHBOARD") {
     redirect("/student");

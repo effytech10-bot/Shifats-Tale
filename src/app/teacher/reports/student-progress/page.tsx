@@ -1,3 +1,4 @@
+import { isTeacherAreaRole } from "@/lib/roles";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
@@ -22,7 +23,7 @@ export default async function StudentProgressReportBuilderPage({
   if (
     destination !== "TEACHER_DASHBOARD" ||
     !profile ||
-    profile.role !== "TEACHER"
+    !isTeacherAreaRole(profile.role)
   ) {
     redirect("/login");
   }

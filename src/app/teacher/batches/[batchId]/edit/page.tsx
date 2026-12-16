@@ -1,3 +1,4 @@
+import { blockStaffFromPage } from "@/lib/staff-guard";
 import React from "react";
 import { createClient } from "@/lib/supabase/server";
 import { DashboardPageHeader } from "@/components/dashboard/dashboard-page-header";
@@ -11,6 +12,8 @@ interface PageProps {
 }
 
 export default async function EditBatchPage({ params }: PageProps) {
+  await blockStaffFromPage();
+
   const { batchId } = await params;
   const supabase = await createClient();
 

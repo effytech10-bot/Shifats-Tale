@@ -1,5 +1,6 @@
 import { cache } from "react";
 import type { Database } from "../../types/database.types";
+import { isTeacherAreaRole } from "../roles";
 
 export type AuthDestination =
   | "UNAUTHENTICATED"
@@ -83,8 +84,10 @@ export async function resolveUserDestination(supabase: any): Promise<AuthResolut
       };
     }
 
-    // 3. Resolve destination by role
-    if (profile.role === "TEACHER") {
+    // 3. Resolve destination by role. The main teacher and staff both work in
+    // the teacher area; which pages a staff member may open is decided there
+    // (src/lib/roles.ts).
+    if (isTeacherAreaRole(profile.role)) {
       if (profile.account_status === "ACTIVE") {
         return {
           destination: "TEACHER_DASHBOARD",

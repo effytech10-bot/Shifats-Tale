@@ -3,7 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { resolveAuthenticatedDestination } from "@/lib/supabase/auth";
-import { requireTeacher } from "@/lib/auth-guards";
+import { requireAdminTeacher, requireTeacher } from "@/lib/auth-guards";
 import { createAuditLog } from "@/lib/audit";
 import { createNotificationForProfile } from "@/lib/notifications";
 import { revalidatePath } from "next/cache";
@@ -237,7 +237,7 @@ export async function updateTeacherProfileSelfAction(rawInput: any) {
  */
 export async function updateStudentProfileByTeacherAction(studentId: string, rawInput: any) {
   try {
-    const { profile: teacher } = await requireTeacher();
+    const { profile: teacher } = await requireAdminTeacher();
 
     const validated = studentProfileTeacherEditSchema.safeParse({
       fullName: rawInput.fullName,
@@ -415,7 +415,7 @@ export async function updateStudentProfileByTeacherAction(studentId: string, raw
  */
 export async function deleteStudentByAdminAction(studentId: string) {
   try {
-    const { profile: teacher } = await requireTeacher();
+    const { profile: teacher } = await requireAdminTeacher();
 
     const admin = createAdminClient();
 

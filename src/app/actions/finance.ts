@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createAuditLog } from "@/lib/audit";
-import { requireTeacher } from "@/lib/auth-guards";
+import { requireAdminTeacher } from "@/lib/auth-guards";
 import { deleteR2File, generateR2UploadUrl } from "@/lib/r2";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
@@ -74,7 +74,7 @@ export async function getFinanceReceiptUploadUrl(input: {
   sizeBytes: number;
 }) {
   try {
-    await requireTeacher();
+    await requireAdminTeacher();
 
     if (!RECEIPT_CONTENT_TYPES.has(input.contentType)) {
       return {
@@ -118,7 +118,7 @@ export async function createFinanceExpenseAction(rawInput: FinanceExpenseInput) 
   let uploadedPath: string | null = null;
 
   try {
-    const { profile } = await requireTeacher();
+    const { profile } = await requireAdminTeacher();
     const parsed = financeExpenseInputSchema.safeParse(rawInput);
     if (!parsed.success) {
       return {
@@ -180,7 +180,7 @@ export async function updateFinanceExpenseAction(
   let newUploadedPath: string | null = null;
 
   try {
-    const { profile } = await requireTeacher();
+    const { profile } = await requireAdminTeacher();
     const parsed = financeExpenseInputSchema.safeParse(rawInput);
     if (!parsed.success) {
       return {
@@ -263,7 +263,7 @@ export async function updateFinanceExpenseAction(
 
 export async function voidFinanceExpenseAction(expenseId: string, reason: string) {
   try {
-    const { profile } = await requireTeacher();
+    const { profile } = await requireAdminTeacher();
     const parsed = financeVoidInputSchema.safeParse({ reason });
     if (!parsed.success) {
       return {
@@ -316,7 +316,7 @@ export async function voidFinanceExpenseAction(expenseId: string, reason: string
 
 export async function restoreFinanceExpenseAction(expenseId: string) {
   try {
-    const { profile } = await requireTeacher();
+    const { profile } = await requireAdminTeacher();
     const admin = createAdminClient();
     const { data: oldExpense } = await admin
       .from("finance_expenses")

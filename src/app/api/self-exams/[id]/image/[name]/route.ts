@@ -1,3 +1,4 @@
+import { isTeacherAreaRole } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { r2BucketName, r2Client } from "@/lib/r2";
@@ -29,7 +30,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   let questionIds: string[];
-  if (role === "TEACHER") {
+  if (isTeacherAreaRole(role)) {
     const { data } = await admin.from("practice_sets").select("question_ids").eq("id", id).maybeSingle();
     questionIds = data?.question_ids ?? [];
   } else {

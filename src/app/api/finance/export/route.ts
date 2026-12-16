@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireTeacher } from "@/lib/auth-guards";
+import { requireAdminTeacher } from "@/lib/auth-guards";
 import { getDhakaToday, resolveFinancePeriod } from "@/lib/finance/finance-domain";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
   });
 
   try {
-    await requireTeacher();
+    await requireAdminTeacher();
     const search = request.nextUrl.searchParams;
     const period = resolveFinancePeriod(
       search.get("period") || undefined,

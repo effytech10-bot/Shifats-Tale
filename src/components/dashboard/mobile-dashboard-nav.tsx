@@ -13,6 +13,7 @@ interface MobileDashboardNavProps {
   activeBatches?: any[];
   adminMode?: "coaching" | "website";
   unreadCount?: number;
+  viewerRole?: string;
 }
 
 export function MobileDashboardNav({
@@ -22,6 +23,7 @@ export function MobileDashboardNav({
   activeBatches = [],
   adminMode = "coaching",
   unreadCount = 0,
+  viewerRole = "TEACHER",
 }: MobileDashboardNavProps) {
   // Lock body scroll when mobile menu is open
   useEffect(() => {
@@ -76,7 +78,7 @@ export function MobileDashboardNav({
           {role === "STUDENT" ? (
             <StudentSidebar onLinkClick={onClose} className="h-full border-r-0" activeBatches={activeBatches} unreadCount={unreadCount} />
           ) : (
-            <TeacherSidebar onLinkClick={onClose} className="h-full border-r-0" adminMode={adminMode} unreadCount={unreadCount} />
+            <TeacherSidebar onLinkClick={onClose} className="h-full border-r-0" adminMode={adminMode} unreadCount={unreadCount} viewerRole={viewerRole} />
           )}
         </div>
       </div>

@@ -4,6 +4,7 @@ if (process.env.NODE_ENV !== "test" && !process.env.NODE_TEST_CONTEXT) {
 import { createClient } from "./supabase/server";
 import { createAdminClient } from "./supabase/admin";
 import { Database } from "../types/database.types";
+import { isAdminTeacherRole, isTeacherAreaRole } from "./roles";
 
 export class UnauthorizedError extends Error {
   constructor(message = "Authentication required.") {
@@ -57,12 +58,25 @@ export async function requireActiveUser() {
 }
 
 /**
- * Requires an active TEACHER account.
+ * Requires an active account that works in the teacher area: the main teacher
+ * or a staff member. Pages and actions that staff may not use (students,
+ * batches, payments, finance, staff accounts) call requireAdminTeacher instead.
  */
 export async function requireTeacher() {
   const { user, profile } = await requireActiveUser();
-  if (profile.role !== "TEACHER") {
+  if (!isTeacherAreaRole(profile.role)) {
     throw new ForbiddenError("Teacher administrative role required.");
+  }
+  return { user, profile };
+}
+
+/**
+ * Requires the active main teacher account (the admin). Staff are refused.
+ */
+export async function requireAdminTeacher() {
+  const { user, profile } = await requireActiveUser();
+  if (!isAdminTeacherRole(profile.role)) {
+    throw new ForbiddenError("Only the main teacher account can do this.");
   }
   return { user, profile };
 }
@@ -216,7 +230,7 @@ export async function requireResultOwnership(resultId: string) {
     throw new ForbiddenError("Result not found.");
   }
 
-  if (profile.role !== "TEACHER") {
+  if (!isTeacherAreaRole(profile.role)) {
     const { studentProfile } = await requireActiveStudent();
     
     if (result.student_id !== studentProfile.id) {
@@ -262,7 +276,7 @@ export async function requireMaterialAccess(contentId: string) {
     throw new ForbiddenError("Study material not found.");
   }
 
-  if (profile.role !== "TEACHER") {
+  if (!isTeacherAreaRole(profile.role)) {
     if (material.status !== "PUBLISHED") {
       throw new ForbiddenError("Material is not available.");
     }

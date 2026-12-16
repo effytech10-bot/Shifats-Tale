@@ -13,7 +13,7 @@ export interface Database {
         Row: {
           id: string
           auth_user_id: string | null
-          role: "STUDENT" | "TEACHER"
+          role: "STUDENT" | "TEACHER" | "STAFF"
           full_name: string
           email: string
           phone: string | null
@@ -26,7 +26,7 @@ export interface Database {
         Insert: {
           id?: string
           auth_user_id?: string | null
-          role?: "STUDENT" | "TEACHER"
+          role?: "STUDENT" | "TEACHER" | "STAFF"
           full_name: string
           email: string
           phone?: string | null
@@ -39,7 +39,7 @@ export interface Database {
         Update: {
           id?: string
           auth_user_id?: string | null
-          role?: "STUDENT" | "TEACHER"
+          role?: "STUDENT" | "TEACHER" | "STAFF"
           full_name?: string
           email?: string
           phone?: string | null
@@ -1497,7 +1497,7 @@ export interface Database {
       }
     }
     Enums: {
-      user_role: "STUDENT" | "TEACHER"
+      user_role: "STUDENT" | "TEACHER" | "STAFF"
       account_status: "ACTIVE" | "DISABLED" | "ARCHIVED"
       registration_status: "PENDING" | "APPROVED" | "REJECTED"
       batch_status: "DRAFT" | "OPEN" | "RUNNING" | "COMPLETED" | "ARCHIVED" | "CANCELLED"

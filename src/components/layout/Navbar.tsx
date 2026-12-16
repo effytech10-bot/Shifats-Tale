@@ -1,5 +1,6 @@
 "use client";
 
+import { isTeacherAreaRole, teacherHomeFor } from "@/lib/roles";
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -135,7 +136,7 @@ export default function Navbar() {
     };
   }, []);
 
-  const dashboardHref = role === 'TEACHER' ? '/teacher' : (role === 'STUDENT' ? '/student' : '/login');
+  const dashboardHref = isTeacherAreaRole(role) ? teacherHomeFor(role) : (role === 'STUDENT' ? '/student' : '/login');
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 20);

@@ -1,8 +1,11 @@
+import { blockStaffFromPage } from "@/lib/staff-guard";
 import React from "react";
 import { DashboardPageHeader } from "@/components/dashboard/dashboard-page-header";
 import { NewBatchForm } from "./new-batch-form";
 
 export default async function NewBatchPage() {
+  await blockStaffFromPage();
+
   return (
     <div className="space-y-8">
       <DashboardPageHeader

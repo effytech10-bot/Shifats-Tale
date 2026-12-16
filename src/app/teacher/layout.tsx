@@ -27,11 +27,12 @@ export default async function TeacherLayout({
     redirect("/login?error=invalid_profile");
   }
 
-  const userName = profile?.full_name || "Teacher";
+  const viewerRole = profile?.role === "STAFF" ? "STAFF" : "TEACHER";
+  const userName = profile?.full_name || (viewerRole === "STAFF" ? "Staff" : "Teacher");
   const userEmail = profile?.email || "";
 
   return (
-    <TeacherShell userName={userName} userEmail={userEmail} profileId={profile?.id ?? null}>
+    <TeacherShell userName={userName} userEmail={userEmail} profileId={profile?.id ?? null} viewerRole={viewerRole}>
       {children}
     </TeacherShell>
   );

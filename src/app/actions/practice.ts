@@ -143,11 +143,13 @@ export async function sendPracticeSetAction(input: SendPracticeInput): Promise<A
           }
         : {}),
       title: v.title,
-      sender_name: v.senderName || null,
-      note: v.note || null,
-      subject: v.subject || null,
-      class_name: v.className || null,
-      chapters: v.chapters || null,
+      // These columns are NOT NULL DEFAULT '' in the database: an empty field
+      // must be saved as "", never null, or the insert fails.
+      sender_name: v.senderName || "",
+      note: v.note || "",
+      subject: v.subject || "",
+      class_name: v.className || "",
+      chapters: v.chapters || "",
       question_ids: v.questionIds,
       question_count: v.questionIds.length,
       answer_place: v.answerPlace,

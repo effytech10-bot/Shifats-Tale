@@ -7,9 +7,10 @@ import { z } from "zod";
  * never reaches the browser, and the logic can be tested with a fake client.
  *
  * A staff member signs in with the same login page as everyone else. The
- * database trigger that makes a profile for every new auth user reads
- * app_metadata.role = "STAFF" (which only the service role can set) and makes
- * a STAFF profile instead of a student; see
+ * database trigger that makes a profile for every new auth user usually makes
+ * a student profile, because Supabase adds app_metadata only after the insert;
+ * createStaffAccount then turns that fresh record into a STAFF profile. The
+ * STAFF role itself comes from
  * supabase/migrations/20261216000000_staff_role.sql.
  */
 
@@ -98,20 +99,46 @@ export async function createStaffAccount(admin: any, raw: unknown): Promise<Staf
   }
 
   const authUserId: string = created.user.id;
+  const columns = "id, auth_user_id, full_name, email, account_status, created_at, role";
   const { data: profile } = await admin
     .from("profiles")
-    .select("id, auth_user_id, full_name, email, account_status, created_at, role")
+    .select(columns)
     .eq("auth_user_id", authUserId)
     .maybeSingle();
 
-  if (!profile || profile.role !== "STAFF") {
-    // The trigger made a student (old trigger) or nothing: undo, so no stray
-    // student account is left behind with this email.
+  if (profile?.role === "STAFF") return { ok: true, data: toRow(profile) };
+
+  // Supabase writes app_metadata after the new auth user row is inserted, so
+  // the new-user trigger usually cannot see role = STAFF yet and makes a
+  // student profile. This user was created a moment ago by the main teacher,
+  // so turn that fresh student record into a staff profile here.
+  if (profile?.role === "STUDENT") {
+    const { error: studentError } = await admin
+      .from("student_profiles")
+      .delete()
+      .eq("profile_id", profile.id);
+    const { data: converted, error: roleError } = studentError
+      ? { data: null, error: studentError }
+      : await admin
+          .from("profiles")
+          .update({ role: "STAFF" })
+          .eq("id", profile.id)
+          .select(columns)
+          .single();
+
+    if (!roleError && converted?.role === "STAFF") return { ok: true, data: toRow(converted) };
+
+    // Undo, so no half-made account is left behind with this email.
     await admin.auth.admin.deleteUser(authUserId);
-    return { ok: false, message: STAFF_MIGRATION_MISSING };
+    if (/invalid input value for enum/i.test(roleError?.message || "")) {
+      return { ok: false, message: STAFF_MIGRATION_MISSING };
+    }
+    return { ok: false, message: "অ্যাকাউন্ট বানানো গেল না। একটু পরে আবার চেষ্টা করুন।" };
   }
 
-  return { ok: true, data: toRow(profile) };
+  // No profile at all: undo, so no stray login is left behind.
+  await admin.auth.admin.deleteUser(authUserId);
+  return { ok: false, message: "অ্যাকাউন্ট বানানো গেল না। একটু পরে আবার চেষ্টা করুন।" };
 }
 
 async function loadStaff(admin: any, profileId: string): Promise<any | null> {

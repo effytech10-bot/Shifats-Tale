@@ -34,7 +34,7 @@ type Profile = {
   role: string;
 };
 
-function fakeAdmin(opts: { triggerRole?: string; profiles?: Profile[] } = {}) {
+function fakeAdmin(opts: { triggerRole?: string; profiles?: Profile[]; failStudentDelete?: boolean } = {}) {
   const profiles: Profile[] = [...(opts.profiles ?? [])];
   const calls: any[] = [];
   let n = 0;
@@ -93,6 +93,10 @@ function fakeAdmin(opts: { triggerRole?: string; profiles?: Profile[] } = {}) {
         update = values;
         return q;
       },
+      delete() {
+        update = { __delete: true };
+        return q;
+      },
       async maybeSingle() {
         const row = profiles.find((p) => Object.entries(filters).every(([k, v]) => (p as any)[k] === v));
         return { data: row ?? null, error: null };
@@ -104,7 +108,10 @@ function fakeAdmin(opts: { triggerRole?: string; profiles?: Profile[] } = {}) {
       },
       then(ok: any, bad: any) {
         calls.push({ op: "query", table, filters: { ...filters }, isNull, update });
-        return Promise.resolve({ data: [], error: null }).then(ok, bad);
+        const error = opts.failStudentDelete && table === "student_profiles" && update?.__delete
+          ? { message: "delete failed" }
+          : null;
+        return Promise.resolve({ data: [], error }).then(ok, bad);
       },
     };
     return q;
@@ -337,14 +344,32 @@ describe("Staff accounts: create, pause, new password", () => {
     assert.equal(create.args.email_confirm, true);
   });
 
-  it("undoes the login if the database made a student instead (SQL not run yet)", async () => {
-    const { client, calls } = fakeAdmin({ triggerRole: "STUDENT" });
+  it("turns the student record the trigger made into a staff profile", async () => {
+    // Supabase sets app_metadata after the insert, so the trigger makes a student.
+    const { client, calls, profiles } = fakeAdmin({ triggerRole: "STUDENT" });
     const result = await createStaffAccount(client, {
       fullName: "Karim",
       email: "karim@example.com",
       password: "secret123",
     });
-    assert.deepEqual(result, { ok: false, message: STAFF_MIGRATION_MISSING });
+    assert.equal(result.ok, true);
+    assert.equal(profiles[0].role, "STAFF");
+    const studentDelete = calls.find((c) => c.op === "query" && c.table === "student_profiles");
+    assert.equal(studentDelete.filters.profile_id, profiles[0].id);
+    assert.ok(studentDelete.update.__delete);
+    assert.ok(!calls.some((c) => c.op === "deleteUser"));
+  });
+
+  it("undoes the login if the student record can't be turned into staff", async () => {
+    const { client, calls, profiles } = fakeAdmin({ triggerRole: "STUDENT", failStudentDelete: true });
+    const result = await createStaffAccount(client, {
+      fullName: "Karim",
+      email: "karim@example.com",
+      password: "secret123",
+    });
+    assert.equal(result.ok, false);
+    assert.notEqual(result.ok || result.message, STAFF_MIGRATION_MISSING);
+    assert.equal(profiles[0].role, "STUDENT");
     assert.ok(calls.some((c) => c.op === "deleteUser"));
   });
 

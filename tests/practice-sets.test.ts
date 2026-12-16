@@ -182,3 +182,16 @@ test("the teacher's list counts who downloaded out of the active students", asyn
   assert.strictEqual(first.readers, 1);
   assert.deepStrictEqual(first.batches, [{ id: U(20), name: "HSC 26 A (A26)" }]);
 });
+
+// ---------------------------------------------------------------- send action
+test("empty optional fields are saved as empty text, never null (the columns are NOT NULL)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const action = readFileSync("src/app/actions/practice.ts", "utf8");
+  for (const column of ["sender_name", "note", "subject", "class_name", "chapters"]) {
+    assert.doesNotMatch(action, new RegExp(`${column}: [^,\\n]*\\|\\| null`), column);
+    assert.match(action, new RegExp(`${column}: v\\.\\w+ \\|\\| ""`), column);
+  }
+  // an empty sender name passes the schema as "", which the action keeps as ""
+  const migration = readFileSync("supabase/migrations/20261214000000_practice_sets.sql", "utf8");
+  assert.match(migration, /sender_name TEXT NOT NULL DEFAULT ''/);
+});

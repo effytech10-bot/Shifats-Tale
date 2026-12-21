@@ -189,7 +189,7 @@ Student mode (student token `stu_...`, only its hash is stored, stops after 120 
 
 | Route | Use |
 | --- | --- |
-| `POST /student/login` `{ email, password, deviceName }` | Site email and password, checked by Supabase Auth and not stored |
+| `POST /student/login` `{ login, password, deviceName }` (older app builds send `email` instead of `login`) | Site email or student ID (`student_profiles.student_code`, exact or any letter case, Bangla digits allowed) and password; an ID is turned into the account's auth email on the server, then checked by Supabase Auth and not stored. Wrong ID and wrong password get the same answer |
 | `POST /student/logout`, `GET /student/me` | End the sign-in; who is signed in |
 | `GET /student/self-exams` | The student's self exams with their attempts |
 | `GET /student/self-exams/:id` | One self exam (the app opens it from the sheet's QR, which is `<origin>/student/self-exams/<id>`) |

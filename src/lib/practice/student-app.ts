@@ -1,5 +1,6 @@
 /**
- * A student's sign-in on the scanner app. The app sends the student's site email and password once;
+ * A student's sign-in on the scanner app. The app sends the student's site email (or student ID) and
+ * password once;
  * the site gives back a long random token and keeps only its hash. Teachers' phones use the
  * separate device tokens ("omr_...") from pairing.
  */
@@ -53,6 +54,27 @@ export async function loadAppStudent(
   if (!sp) return { ok: false, reason: "ছাত্রের তথ্য পাওয়া যায়নি। স্যারের সাথে কথা বলো।" };
   if (sp.registration_status !== "APPROVED") return { ok: false, reason: "রেজিস্ট্রেশন এখনো অনুমোদন হয়নি।" };
   return { ok: true, profile: { id: profile.id, name: profile.full_name ?? "" }, student: { id: sp.id, code: sp.student_code ?? "" } };
+}
+
+/**
+ * The auth user behind a student ID, for the app's ID sign-in. Looks for the exact ID first, then the
+ * same ID in any letter case, and only uses that when exactly one student matches. Returns null when
+ * no student account has this ID, so the caller can answer the same way as for a wrong password.
+ */
+export async function findStudentAuthUserByCode(db: Db, code: string): Promise<string | null> {
+  let { data: rows } = await db.from("student_profiles").select("profile_id").eq("student_code", code).limit(2);
+  if (!rows || rows.length === 0) {
+    const pattern = code.replace(/[\\%_]/g, (c: string) => "\\" + c);
+    ({ data: rows } = await db.from("student_profiles").select("profile_id").ilike("student_code", pattern).limit(2));
+  }
+  if (!rows || rows.length !== 1) return null;
+  const { data: profile } = await db
+    .from("profiles")
+    .select("auth_user_id, role")
+    .eq("id", rows[0].profile_id)
+    .maybeSingle();
+  if (!profile || profile.role !== "STUDENT" || !profile.auth_user_id) return null;
+  return profile.auth_user_id as string;
 }
 
 /** Saves a new sign-in for this student and ends the oldest ones past the limit. Returns the token once. */

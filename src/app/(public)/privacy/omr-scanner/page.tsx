@@ -12,8 +12,8 @@ export const metadata: Metadata = {
   alternates: { canonical: "/privacy/omr-scanner" },
 };
 
-const UPDATED = "১৫ ডিসেম্বর ২০২৬";
-const UPDATED_EN = "15 December 2026";
+const UPDATED = "২২ ডিসেম্বর ২০২৬";
+const UPDATED_EN = "22 December 2026";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -56,7 +56,7 @@ export default function OmrScannerPrivacyPage() {
               লাগিয়েছেন বা লগইন করেছেন, যাতে ফলাফল সেখানে উঠে যায়।
             </li>
             <li>
-              <strong>ছাত্র মোড:</strong> ছাত্র তার ওয়েবসাইটের অ্যাকাউন্টের ইমেইল আর পাসওয়ার্ড দিয়ে লগইন করে। নিজের পরীক্ষার উত্তর ওয়েবসাইটে পাঠানো হয়,
+              <strong>ছাত্র মোড:</strong> ছাত্র তার ওয়েবসাইটের অ্যাকাউন্টের ইমেইল বা স্টুডেন্ট আইডি আর পাসওয়ার্ড দিয়ে লগইন করে। নিজের পরীক্ষার উত্তর ওয়েবসাইটে পাঠানো হয়,
               সেখানেই নম্বর দেওয়া হয়।
             </li>
             <li>
@@ -134,7 +134,7 @@ export default function OmrScannerPrivacyPage() {
             <li>
               <strong>Data you send:</strong> teacher sign-in (email and password, not stored in the app) or a pairing code and device name; scan results
               (roll numbers, marked answers, marks) go only to the website the teacher paired with or signed in to. Student mode sends the student&apos;s
-              sign-in and their answers to that website for marking. Offline modes keep everything on the phone.
+              sign-in (email or student ID, and password) and their answers to that website for marking. Offline modes keep everything on the phone.
             </li>
             <li>
               <strong>Analytics and crash reports:</strong> Google Firebase Analytics (app opens, which modes are used, scan counts, device model, OS version,

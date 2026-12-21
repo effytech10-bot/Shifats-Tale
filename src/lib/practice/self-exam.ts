@@ -66,11 +66,41 @@ export const submitAttemptSchema = z.object({
 export type SubmitAttemptInput = z.infer<typeof submitAttemptSchema>;
 
 /** A student's sign-in on the app. */
-export const studentLoginSchema = z.object({
-  email: z.string().trim().toLowerCase().email().max(200),
-  password: z.string().min(1).max(200),
-  deviceName: z.string().trim().max(80).default(""),
-});
+/**
+ * The app's student sign-in. Newer app builds send `login` (the student's site email or student ID);
+ * older builds send `email`. Either is fine; `login` wins when both come.
+ */
+export const studentLoginSchema = z
+  .object({
+    login: z.string().trim().max(200).optional(),
+    email: z.string().trim().max(200).optional(),
+    password: z.string().min(1).max(200),
+    deviceName: z.string().trim().max(80).default(""),
+  })
+  .refine((v) => !!(v.login || v.email), { message: "login or email is required" });
+
+export type StudentLoginId = { kind: "email"; email: string } | { kind: "code"; code: string };
+
+const BN_DIGITS = "০১২৩৪৫৬৭৮৯";
+/** A student ID as typed: letters, digits and - _ / . (spaces dropped), e.g. ST-2026-000123. */
+const STUDENT_CODE_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,59}$/;
+
+/**
+ * Tells an email from a student ID. Bangla digits become English ones and spaces are dropped from an
+ * ID, so "st-২০২৬-০০০১২৩" still finds ST-2026-000123. Returns null when it is neither.
+ */
+export function parseStudentLogin(raw: string): StudentLoginId | null {
+  const value = raw.trim();
+  if (!value) return null;
+  if (value.includes("@")) {
+    const email = value.toLowerCase();
+    return z.string().email().max(200).safeParse(email).success ? { kind: "email", email } : null;
+  }
+  const code = value
+    .replace(/[০-৯]/g, (d) => String(BN_DIGITS.indexOf(d)))
+    .replace(/\s+/g, "");
+  return STUDENT_CODE_RE.test(code) ? { kind: "code", code } : null;
+}
 
 export type ItemStatus = "RIGHT" | "WRONG" | "BLANK" | "MULTIPLE" | "NO_KEY";
 export interface GradedItem {
